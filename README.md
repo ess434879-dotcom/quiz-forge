@@ -1,0 +1,112 @@
+# quiz-forge
+
+把任意课程题库（`.doc` / `.docx` / `.pdf` / `.txt` / `.md` / `.csv` / `.json`）和可选教材参考书，一键转化为带 **多邻国风格闯关地图、魔性表情包动态反馈、Web Audio 音效、错题本、做题记录** 的单页纯静态刷题网站（可零依赖打开或直接部署到 Nginx / GitHub Pages / Vercel / Cloudflare Pages）。
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
+---
+
+## 核心特性
+
+1. **多邻国风格关卡地图**：按章节自动聚簇并分配单元主题色，每关默认 ~10 题，全关卡开放，支持星级（★/★★/★★★）、连击火焰、经验值 XP 与通关彩带粒子动效。
+2. **六大刷题模式**：
+   - **闯关地图**：分章节趣味挑战；
+   - **顺序刷题**：进度自动本地持久化，支持「重新开始」（重开前自动归档上轮记录）；
+   - **随机测验**：乱序抽题、模拟交卷判分、自动把错题收入错题本；
+   - **背题模式**：直接展开答案与教材页码/原文出处；
+   - **错题本**：每次进入自动隐藏旧错答并随机洗牌重刷，可一键移出已掌握题目；
+   - **收藏夹** + **题型筛选** + **自动去重** + **实时搜索**。
+3. **表情包互动与 6 种 CSS 动效**：内置 6 张透明抠图表情包（`idle` / `think` / `doubt` / `happy` / `combo` / `oops`），支持多选或测验待确认时的「真的假的？」歪头互动，并可一键切换「热梗 / 助学」台词与静音开关。
+4. **做题记录 & AI 复盘导出**：
+   - **做题记录**：自动记录每次闯关、随机测验交卷、顺序重开及错题重刷的时间、用时与正确率，支持按模式筛选及随时点击「保存当前成绩」打卡；
+   - **本轮总结**：分题型、分章节正确率诊断，支持一键复制格式化错题报告发给 AI 复盘。
+5. **一键提取与自定义扩展**：
+   - 自带 Word 红色字答案 / 高亮标注自动提取脚本（`.doc` / `.docx` / `.pdf`）；
+   - 自带白底图片批量抠图脚本，可将 6 张表情包换成任意你喜欢的形象。
+
+---
+
+## 安装给你的 AI Agent 使用
+
+支持 **Antigravity、Claude Code、Codex、Cursor、OpenCode** 等兼容 `.agents/skills` / `SKILL.md` 规范的 Agent：
+
+### 方式 A：CLI 一键安装（推荐）
+
+```bash
+npx skills add ess434879-dotcom/quiz-forge
+```
+
+### 方式 B：Git Clone 到全局或项目 Skills 目录
+
+```bash
+# 安装到全局 skills 目录（Windows PowerShell）
+git clone https://github.com/ess434879-dotcom/quiz-forge.git "$env:USERPROFILE\.agents\skills\quiz-forge"
+
+# 安装到全局 skills 目录（macOS / Linux）
+git clone https://github.com/ess434879-dotcom/quiz-forge.git ~/.agents/skills/quiz-forge
+```
+
+安装完成后，把题库文件（和可选教材 PDF）丢给 Agent 并发送：
+
+> “用 `quiz-forge` 技能，把这份题库做成闯关刷题网站（有教材 PDF 时对照核对答案并附原文页码出处）。”
+
+---
+
+## 本地快速试用（手动命令行）
+
+依赖：Python 3.9+（无需额外前端打包工具）。
+
+```bash
+# 1. 用自带示例题库生成网站并启动本地预览（http://127.0.0.1:8765/）
+python scripts/build_quiz.py examples/sample_questions.json --out-dir ./dist --title "计算机网络刷题系统" --serve 8765
+```
+
+提取带红字答案标注的 `.doc` / `.docx` 或 `.pdf` 文本：
+
+```bash
+python scripts/extract_doc.py your_bank.docx --out extracted.txt
+```
+
+使用自己的 6 张浅底表情包图替换默认贴图：
+
+```bash
+pip install pillow numpy
+python scripts/cutout_sticker.py --map "idle=1.jpg,think=2.jpg,doubt=3.jpg,happy=4.jpg,combo=5.jpg,oops=6.jpg" --out-dir ./dist/assets
+```
+
+---
+
+## 部署生成后的刷题网站
+
+执行 `build_quiz.py` 后，输出目录（如 `./dist`）只包含纯静态文件：
+
+```text
+dist/
+├── index.html
+└── assets/
+    ├── idle.png
+    ├── think.png
+    ├── doubt.png
+    ├── happy.png
+    ├── combo.png
+    └── oops.png
+```
+
+可以直接托管到任何静态服务器或云平台（**GitHub Pages、Cloudflare Pages、Vercel、Nginx / 腾讯云 Lighthouse** `/var/www/...` 等）。
+
+---
+
+## 目录说明
+
+- `SKILL.md`：Agent 主运行手册
+- `references/schema.md`：标准题库 JSON 与 `config.json` 配置说明
+- `resources/template.html`：通用响应式前端模板
+- `resources/assets/*.png`：内置 6 张透明抠图表情包素材
+- `scripts/extract_doc.py`：`.doc` / `.docx` / `.pdf` / `.txt` 文本与红字标注提取工具
+- `scripts/cutout_sticker.py`：透明 PNG 表情包批处理抠图工具
+- `scripts/build_quiz.py`：题库验证、去重、分关与构建脚本
+- `examples/sample_questions.json`：示例题库
+
+## License
+
+[MIT](./LICENSE)

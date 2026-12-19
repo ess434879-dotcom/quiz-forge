@@ -1,0 +1,110 @@
+# Quiz Forge JSON Schema & Config Reference
+
+## 1. Input Questions JSON (`questions.json`)
+
+Either a top-level JSON array `[ ...questionObjects ]` OR `{ "config": { ... }, "questions": [ ... ] }`.
+
+### Question Object Fields
+
+| Field | Type | Required | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `number` | Recommended | Sequential integer `1..N` (auto-assigned if omitted). |
+| `origNo` | `number` | Optional | Original question number in the source document (defaults to `id`). |
+| `type` | `string` | **Yes** | One of `"single"`, `"multi"`, `"judge"` (builder also accepts `"单选"`, `"多选"`, `"判断"`). |
+| `chapter` | `string` | Recommended | Chapter or topic name, e.g. `"第一章 函数与极限"`. Drives Duolingo map units & chapter diagnostics. |
+| `stem` | `string` | **Yes** | Question prompt text. |
+| `options` | `array` | For `single`/`multi` | List of `{"key": "A", "text": "..."}` (or plain strings `["opt A", ...]` auto-keyed `A,B,C...`). Must be `[]` for `judge`. |
+| `answer` | `string \| string[] \| boolean` | **Yes** | `"A"` for `single`; `["A","C","D"]` for `multi`; `true`/`false` for `judge`. |
+| `explanation` | `string` | Optional | Rationale + textbook citation. Lines starting with `【教材`, `【原文`, `【参考`, `【出处`, or custom `citePrefixes` render in a highlighted citation box. |
+| `isDuplicateOf` | `number \| null` | Optional | Automatically populated by `build_quiz.py` based on normalized `(type, stem)` if omitted. |
+
+### Minimal Example
+
+```json
+[
+  {
+    "id": 1,
+    "origNo": 1,
+    "type": "single",
+    "chapter": "第一章 导论",
+    "stem": "下列哪一项最能体现该课程的核心观点？",
+    "options": [
+      { "key": "A", "text": "选项甲" },
+      { "key": "B", "text": "选项乙" },
+      { "key": "C", "text": "选项丙" },
+      { "key": "D", "text": "选项丁" }
+    ],
+    "answer": "B",
+    "explanation": "B 表述完整准确。\n【教材 P.12】原文依据……"
+  },
+  {
+    "id": 2,
+    "origNo": 1,
+    "type": "multi",
+    "chapter": "第一章 导论",
+    "stem": "以下表述正确的有（ ）。",
+    "options": [
+      { "key": "A", "text": "要点一" },
+      { "key": "B", "text": "错误干扰项" },
+      { "key": "C", "text": "要点二" },
+      { "key": "D", "text": "要点三" }
+    ],
+    "answer": ["A", "C", "D"],
+    "explanation": "要点一、二、三符合教材原文。"
+  },
+  {
+    "id": 3,
+    "origNo": 1,
+    "type": "judge",
+    "chapter": "第二章 进阶专题",
+    "stem": "该判断表述完全成立。（ ）",
+    "options": [],
+    "answer": true,
+    "explanation": "该表述正确。"
+  }
+]
+```
+
+## 2. Optional `config.json` Fields
+
+```json
+{
+  "title": "高等数学客观题刷题系统",
+  "subtitle": "全考点关卡制 · 错题复盘",
+  "subjectShort": "高数刷题",
+  "textbookLabel": "教材核心定理",
+  "storageKey": "gaoshu_quiz_v1",
+  "version": "V1.0",
+  "authorLine": "V1.0 · powered by quiz-forge",
+  "levelSize": 10,
+  "citePrefixes": ["【教材", "【定理", "【原文"],
+  "changelogItems": [
+    "覆盖全部客观题并按章节自动划分闯关单元。",
+    "支持做题记录（时间/用时/正确率）、随机测验与乱序错题重刷。"
+  ],
+  "unitSpecs": [
+    {
+      "id": "u1",
+      "tag": "UNIT 1 · 第一章",
+      "name": "函数与极限",
+      "chapters": ["第一章 函数与极限"],
+      "color": "#dc2626",
+      "dark": "#991b1b",
+      "sizes": [10, 10, 8]
+    }
+  ]
+}
+```
+
+> If `unitSpecs` is omitted or empty, the frontend automatically builds colored units in chapter order and splits each chapter cleanly into ~`levelSize` questions per level!
+
+## 3. Mascot Sticker Moods (`assets/*.png`)
+
+| Filename | Mood | CSS Animation | When Shown |
+| :--- | :--- | :--- | :--- |
+| `idle.png` | Idle / Recite / 1-2★ Clear | `mFloat` (2.8s float loop) | Map hero (0 cleared), recite mode, 1-2★ clear |
+| `think.png` | Thinking | `mFloat` (2.8s float loop) | Unanswered normal question |
+| `doubt.png` | Pending Pick ("真的假的？") | `mTilt` (0.55s x2 tilt) | Option(s) picked before final submit (exam / multi-select) |
+| `happy.png` | Correct | `mBounce` (0.65s x2 bounce) | Correct answer (combo < 2) |
+| `combo.png` | Streak / 3★ Clear / Returning Hero | `mFlex` (0.45s x1 pop) | Streak >= 2, returning map hero, 100% 3★ clear, wrong-book mastery |
+| `oops.png` | Wrong / Wrong-Book | `mWobble` (0.55s x2 wobble) | Wrong answer, wrong-book question, 0★ fail |

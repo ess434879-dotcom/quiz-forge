@@ -1,0 +1,39 @@
+[
+  {
+    "type": "single",
+    "chapter": "第一章 概述",
+    "stem": "计算机网络中，负责端到端可靠传输的协议是（ ）。",
+    "options": ["UDP", "TCP", "IP", "ICMP"],
+    "answer": "B",
+    "explanation": "TCP 提供面向连接、可靠的字节流服务。\n【教材 P.28】运输层主要协议包含 TCP 与 UDP。"
+  },
+  {
+    "type": "multi",
+    "chapter": "第一章 概述",
+    "stem": "以下属于网络层协议或技术的有（ ）。",
+    "options": ["IP", "ARP", "HTTP", "ICMP"],
+    "answer": ["A", "B", "D"],
+    "explanation": "HTTP 属于应用层协议。"
+  },
+  {
+    "type": "judge",
+    "chapter": "第一章 概述",
+    "stem": "UDP 协议提供无连接、尽最大努力交付的服务。（ ）",
+    "answer": true
+  },
+  {
+    "type": "single",
+    "chapter": "第二章 物理层与链路层",
+    "stem": "以太网交换机工作在 OSI 模型的哪一层？（ ）",
+    "options": ["物理层", "数据链路层", "网络层", "应用层"],
+    "answer": "B",
+    "explanation": "交换机依据 MAC 地址表转发帧。\n【教材 P.92】以太网交换机工作在数据链路层。"
+  },
+  {
+    "type": "single",
+    "chapter": "第二章 物理层与链路层",
+    "stem": "以太网交换机工作在 OSI 模型的哪一层？（ ）",
+    "options": ["物理层", "数据链路层", "网络层", "应用层"],
+    "answer": "B"
+  }
+]
