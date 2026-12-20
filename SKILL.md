@@ -49,7 +49,7 @@ python "<SKILL_DIR>/scripts/extract_doc.py" "<input_file>" --out extracted.txt
 ### Step 3: Parse, Deduplicate, Tag Chapters & Verify
 
 Write a small parsing script (or normalize directly) producing `questions.json` following [references/schema.md](./references/schema.md):
-- Allowed `type`: `"single"` | `"multi"` | `"judge"`.
+- Allowed `type`: `"single"` | `"multi"` | `"judge"` | `"fill"` (single or multi-blank auto-graded with `|` synonym support and optional `"unordered": true`) | `"essay"` (flashcard with `"cardTag": "名词解释|简答题|论述题"`, `"keyPoints"`, and self-rating buttons feeding XP, wrong book & history).
 - Clean merged numbers, missing `A/B/C/D` prefixes, and full-width whitespace; report any malformed items before continuing.
 - Assign a meaningful `"chapter"` string to every question (e.g. `"第一章 ..."`). Chapters control both the Duolingo map units and the per-chapter weakness diagnostics.
 - **If a textbook PDF/reference was provided**:

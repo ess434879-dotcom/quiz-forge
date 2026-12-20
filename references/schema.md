@@ -10,11 +10,14 @@ Either a top-level JSON array `[ ...questionObjects ]` OR `{ "config": { ... }, 
 | :--- | :--- | :--- | :--- |
 | `id` | `number` | Recommended | Sequential integer `1..N` (auto-assigned if omitted). |
 | `origNo` | `number` | Optional | Original question number in the source document (defaults to `id`). |
-| `type` | `string` | **Yes** | One of `"single"`, `"multi"`, `"judge"` (builder also accepts `"单选"`, `"多选"`, `"判断"`). |
+| `type` | `string` | **Yes** | `"single"`, `"multi"`, `"judge"`, `"fill"`, or `"essay"` (builder also accepts Chinese aliases like `"单选"`, `"多选"`, `"判断"`, `"填空"`, `"简答"`, `"名解"`, `"论述"`). |
 | `chapter` | `string` | Recommended | Chapter or topic name, e.g. `"第一章 函数与极限"`. Drives Duolingo map units & chapter diagnostics. |
 | `stem` | `string` | **Yes** | Question prompt text. |
-| `options` | `array` | For `single`/`multi` | List of `{"key": "A", "text": "..."}` (or plain strings `["opt A", ...]` auto-keyed `A,B,C...`). Must be `[]` for `judge`. |
-| `answer` | `string \| string[] \| boolean` | **Yes** | `"A"` for `single`; `["A","C","D"]` for `multi`; `true`/`false` for `judge`. |
+| `options` | `array` | For `single`/`multi` | List of `{"key": "A", "text": "..."}` (or plain strings `["opt A", ...]` auto-keyed `A,B,C...`). Must be `[]` for `judge`/`fill`/`essay`. |
+| `answer` | `string \| string[] \| boolean` | **Yes** | `"A"` for `single`; `["A","C","D"]` for `multi`; `true`/`false` for `judge`; `["空1|同义写法", "空2"]` for `fill`; full model answer string for `essay`. |
+| `unordered` | `boolean` | Optional (`fill` only) | Set `true` when multi-blank answers may appear in any order (e.g. `"互斥性"` and `"穷尽性"`). |
+| `cardTag` | `string` | Optional (`essay` only) | Display badge, e.g. `"名词解释"`, `"简答题"`, `"论述题"`. |
+| `keyPoints` | `string[]` | Optional (`essay` only) | Highlighted grading key points displayed above the full model answer. |
 | `explanation` | `string` | Optional | Rationale + textbook citation. Lines starting with `【教材`, `【原文`, `【参考`, `【出处`, or custom `citePrefixes` render in a highlighted citation box. |
 | `isDuplicateOf` | `number \| null` | Optional | Automatically populated by `build_quiz.py` based on normalized `(type, stem)` if omitted. |
 

@@ -44,9 +44,13 @@ def normalize_questions(raw_list):
             qtype = "multi"
         elif qtype in ("判断", "判断题", "true_false", "tf", "boolean"):
             qtype = "judge"
+        elif qtype in ("填空", "填空题", "blank", "fill_blank"):
+            qtype = "fill"
+        elif qtype in ("主观", "主观题", "简答", "简答题", "名解", "名词解释", "论述", "论述题", "short_answer", "subjective"):
+            qtype = "essay"
 
-        if qtype not in ("single", "multi", "judge"):
-            errors.append(f"Item #{idx}: invalid type '{item.get('type')}' (must be single|multi|judge)")
+        if qtype not in ("single", "multi", "judge", "fill", "essay"):
+            errors.append(f"Item #{idx}: invalid type '{item.get('type')}' (must be single|multi|judge|fill|essay)")
             continue
 
         stem = str(item.get("stem", "")).strip()
@@ -116,6 +120,33 @@ def normalize_questions(raw_list):
                 continue
             if not explanation:
                 explanation = "该表述正确。" if ans else "该表述错误。"
+        elif qtype == "fill":
+            opts = []
+            if isinstance(ans, str):
+                ans = [ans.strip()]
+            elif isinstance(ans, list):
+                cleaned = []
+                for x in ans:
+                    if isinstance(x, list):
+                        v = [str(v).strip() for v in x if str(v).strip()]
+                        if v:
+                            cleaned.append(v)
+                    else:
+                        s = str(x).strip()
+                        if s:
+                            cleaned.append(s)
+                ans = cleaned
+            else:
+                ans = []
+            if not ans:
+                errors.append(f"Item #{idx} (id={qid}): fill question must have at least one blank answer")
+                continue
+        elif qtype == "essay":
+            opts = []
+            ans = str(ans or "").strip()
+            if not ans:
+                errors.append(f"Item #{idx} (id={qid}): essay question must have reference answer text")
+                continue
 
         key_dup = (qtype, norm_stem(stem))
         if "isDuplicateOf" in item and item["isDuplicateOf"] is not None:
@@ -126,7 +157,7 @@ def normalize_questions(raw_list):
             seen[key_dup] = qid
             dup_of = None
 
-        out.append({
+        rec_out = {
             "id": qid,
             "origNo": orig_no,
             "type": qtype,
@@ -136,7 +167,15 @@ def normalize_questions(raw_list):
             "answer": ans,
             "explanation": explanation,
             "isDuplicateOf": dup_of,
-        })
+        }
+        if qtype == "fill" and item.get("unordered"):
+            rec_out["unordered"] = True
+        if qtype == "essay":
+            if item.get("cardTag"):
+                rec_out["cardTag"] = str(item["cardTag"]).strip()
+            if isinstance(item.get("keyPoints"), list):
+                rec_out["keyPoints"] = [str(k).strip() for k in item["keyPoints"] if str(k).strip()]
+        out.append(rec_out)
 
     return out, errors
 
@@ -259,7 +298,7 @@ def main():
             print(f"WARNING: missing sticker asset {fname}", file=sys.stderr)
 
     unique_cnt = sum(1 for q in questions if q["isDuplicateOf"] is None)
-    by_type = {t: sum(1 for q in questions if q["type"] == t and q["isDuplicateOf"] is None) for t in ("single", "multi", "judge")}
+    by_type = {t: sum(1 for q in questions if q["type"] == t and q["isDuplicateOf"] is None) for t in ("single", "multi", "judge", "fill", "essay") if any(q["type"] == t for q in questions)}
     chapters = list(dict.fromkeys(q["chapter"] for q in questions if q["isDuplicateOf"] is None))
 
     print(f"[quiz-forge] Built: {out_index} ({out_index.stat().st_size:,} bytes)")

@@ -552,6 +552,50 @@
   }
   .duo-opt.wrong .opt-key { background: var(--red); color: #fff; }
 
+  /* Fill-in-the-blank & Subjective Essay Flashcard */
+  .fill-box { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+  .fill-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .fill-label {
+    font-size: 12.5px; font-weight: 700; color: var(--text-muted);
+    min-width: 58px; flex-shrink: 0;
+  }
+  .fill-input {
+    flex: 1; min-width: 200px;
+    padding: 10px 14px; border-radius: 10px;
+    border: 1.5px solid var(--border); background: var(--surface);
+    color: var(--text); font-size: 14.5px; outline: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .fill-input:focus { border-color: var(--primary); }
+  .fill-input.ok { border-color: var(--green); background: var(--green-soft); color: var(--green); font-weight: 600; }
+  .fill-input.err { border-color: var(--red); background: var(--red-soft); color: var(--red); font-weight: 600; }
+
+  .essay-box { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+  .essay-scratchpad {
+    width: 100%; min-height: 78px; resize: vertical;
+    padding: 11px 14px; border-radius: 10px;
+    border: 1.5px solid var(--border); background: var(--surface-2);
+    color: var(--text); font-family: inherit; font-size: 13.5px; line-height: 1.6; outline: none;
+  }
+  .essay-scratchpad:focus { border-color: var(--primary); background: var(--surface); }
+  .essay-answer-card {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px;
+    animation: slideUp 0.2s ease-out;
+  }
+  .essay-kp-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .essay-kp-tag {
+    background: var(--amber-soft); color: var(--amber);
+    border: 1px solid rgba(217,119,6,0.28); border-radius: 7px;
+    padding: 3px 9px; font-size: 12px; font-weight: 700;
+  }
+  .essay-model-text {
+    font-size: 14px; line-height: 1.78; color: var(--text); white-space: pre-wrap;
+  }
+  .essay-eval-row {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px;
+  }
+
   .stage-feedback {
     margin-top: 18px;
     border-radius: 14px;
@@ -1345,12 +1389,7 @@
     <section>
       <div class="toolbar-card">
         <div class="filter-bar">
-          <div class="tab-group">
-            <button class="tab-btn active" data-type="all" onclick="setTypeFilter('all')">全部</button>
-            <button class="tab-btn" data-type="single" onclick="setTypeFilter('single')">单选题</button>
-            <button class="tab-btn" data-type="multi" onclick="setTypeFilter('multi')">多选题</button>
-            <button class="tab-btn" data-type="judge" onclick="setTypeFilter('judge')">判断题</button>
-          </div>
+          <div class="tab-group" id="typeFilterGroup"></div>
           <div class="filter-right">
             <label class="dedup-label">
               <input type="checkbox" id="dedupCheck" checked onchange="toggleDedup()" />
@@ -1452,11 +1491,14 @@ let wrongStartedAt = Date.now();
 let practiceStartedAt = Date.now();
 let historyFilter = 'all';
 
-// Multi-select staging
+// Multi-select, fill-in-the-blank & essay card staging
 let multiStaged = {};
+let fillStaged = {};
+let essayDrafts = {};
+let essayRevealed = {};
 
 // Duolingo Stage session state
-let activeStage = null; // { level, questions, idx, answers: {}, stagedMulti: Set, combo: 0, maxCombo: 0, finished: false }
+let activeStage = null; // { level, questions, idx, answers: {}, stagedMulti: Set, stagedFill: {}, revealed: {}, combo: 0, maxCombo: 0, finished: false }
 
 // Web Audio SFX Engine (zero external dependencies)
 let audioCtx = null;
@@ -1750,8 +1792,9 @@ function toggleSound() {
   if (state.sound) playSfx('correct');
 }
 
-function typeLabel(t) {
-  return t === 'single' ? '单选题' : t === 'multi' ? '多选题' : '判断题';
+function typeLabel(t, q) {
+  if (q && q.cardTag) return q.cardTag;
+  return { single: '单选题', multi: '多选题', judge: '判断题', fill: '填空题', essay: '主观背诵' }[t] || t;
 }
 
 function escapeHtml(str) {
@@ -1761,6 +1804,42 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;');
 }
 
+function normFill(s) {
+  return String(s || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[～~—－–]/g, '-')
+    .replace(/[\s,，.。;；、()（）「」“”"《》:：]/g, '');
+}
+
+function splitFillVariants(spec) {
+  if (Array.isArray(spec)) return spec.map(x => String(x).trim()).filter(Boolean);
+  return String(spec || '').split('|').map(x => x.trim()).filter(Boolean);
+}
+
+function isFillBlankCorrect(userVal, spec) {
+  const u = normFill(userVal);
+  if (!u) return false;
+  return splitFillVariants(spec).some(v => normFill(v) === u);
+}
+
+function matchUnorderedBlanks(userArr, answerSpecs) {
+  const n = answerSpecs.length;
+  const used = new Array(n).fill(false);
+  function dfs(idx) {
+    if (idx === n) return true;
+    for (let j = 0; j < n; j++) {
+      if (!used[j] && isFillBlankCorrect(userArr[idx], answerSpecs[j])) {
+        used[j] = true;
+        if (dfs(idx + 1)) return true;
+        used[j] = false;
+      }
+    }
+    return false;
+  }
+  return dfs(0);
+}
+
 function isAnswerCorrect(q, choice) {
   if (q.type === 'single') return choice === q.answer;
   if (q.type === 'judge') return choice === q.answer;
@@ -1768,12 +1847,23 @@ function isAnswerCorrect(q, choice) {
     if (!Array.isArray(choice)) return false;
     return [...choice].sort().join(',') === [...q.answer].sort().join(',');
   }
+  if (q.type === 'fill') {
+    if (!Array.isArray(choice) || !Array.isArray(q.answer)) return false;
+    if (choice.length !== q.answer.length) return false;
+    if (q.unordered) return matchUnorderedBlanks(choice, q.answer);
+    return q.answer.every((spec, i) => isFillBlankCorrect(choice[i], spec));
+  }
+  if (q.type === 'essay') {
+    return choice === true || choice === '已掌握';
+  }
   return false;
 }
 
 function formatAnswerText(q) {
   if (q.type === 'single') return q.answer;
   if (q.type === 'multi') return q.answer.join('、');
+  if (q.type === 'fill') return (q.answer || []).map(spec => splitFillVariants(spec)[0] || '').join('；');
+  if (q.type === 'essay') return q.cardTag ? `${q.cardTag}（对照下方采分点与范文）` : '主观题（对照下方采分点与范文）';
   return q.answer ? '正确 (√)' : '错误 (×)';
 }
 
@@ -2085,6 +2175,8 @@ function startLevel(levelId) {
     idx: 0,
     answers: {}, // q.id -> { choice, correct }
     stagedMulti: new Set(),
+    stagedFill: {},
+    revealed: {},
     combo: 0,
     maxCombo: 0,
     finished: false,
@@ -2106,6 +2198,7 @@ function submitStageChoice(val) {
   // Sync with unified global progress & wrong book
   state.answers[q.id] = { choice: val, correct: ok };
   if (!ok) state.wrongs.add(q.id);
+  else if (q.type === 'essay') state.wrongs.delete(q.id);
 
   if (ok) {
     activeStage.combo += 1;
@@ -2135,6 +2228,30 @@ function submitStageMulti() {
   if (!activeStage || activeStage.finished) return;
   if (activeStage.stagedMulti.size === 0) return;
   submitStageChoice(Array.from(activeStage.stagedMulti).sort());
+}
+
+function submitStageFill(qid) {
+  if (!activeStage || activeStage.finished) return;
+  const q = activeStage.questions[activeStage.idx];
+  if (!q || q.id !== qid || activeStage.answers[q.id]) return;
+  const n = (q.answer || []).length;
+  const vals = Array.from({ length: n }, (_, i) => (activeStage.stagedFill[q.id]?.[i] || '').trim());
+  if (vals.every(v => !v)) { alert('请至少填写一个空后再提交验证哦~'); return; }
+  submitStageChoice(vals);
+}
+
+function revealStageEssay(qid) {
+  if (!activeStage) return;
+  activeStage.revealed[qid] = true;
+  renderStage();
+}
+
+function evalStageEssay(qid, mastered) {
+  if (!activeStage || activeStage.finished) return;
+  const q = activeStage.questions[activeStage.idx];
+  if (!q || q.id !== qid || activeStage.answers[q.id]) return;
+  activeStage.revealed[qid] = true;
+  submitStageChoice(mastered ? '已掌握' : '待巩固');
 }
 
 function nextStageStep() {
@@ -2185,6 +2302,158 @@ function finishStage() {
   } else {
     playSfx('wrong');
   }
+}
+
+function onFillInput(qid, blankIdx, val, isStage) {
+  if (isStage && activeStage) {
+    if (!activeStage.stagedFill[qid]) activeStage.stagedFill[qid] = [];
+    activeStage.stagedFill[qid][blankIdx] = val;
+    return;
+  }
+  if (mode === 'exam') {
+    if (examSubmitted) return;
+    const arr = Array.isArray(examAnswers[qid]) ? [...examAnswers[qid]] : [];
+    arr[blankIdx] = val;
+    examAnswers[qid] = arr;
+    return;
+  }
+  if (!fillStaged[qid]) fillStaged[qid] = [];
+  fillStaged[qid][blankIdx] = val;
+}
+
+function onEssayInput(qid, val) {
+  essayDrafts[qid] = val;
+}
+
+function renderQuestionBodyHtml(q, ctx) {
+  const {
+    isStage = false,
+    choice,
+    showResult = false,
+    isExam = false,
+    isRecite = false,
+    stagedMulti = null,
+    fillDraft = [],
+    revealed = false
+  } = ctx;
+  const optBtnCls = isStage ? 'duo-opt' : 'opt-btn';
+  const primaryBtnCls = isStage ? 'duo-btn' : 'btn btn-primary';
+  const secBtnCls = isStage ? 'duo-btn secondary' : 'btn';
+
+  if (q.type === 'single' || q.type === 'multi') {
+    let html = `<div class="options-list">` + q.options.map(opt => {
+      let cls = optBtnCls;
+      const isSelected = q.type === 'single'
+        ? choice === opt.key
+        : Array.isArray(choice) && choice.includes(opt.key);
+      const isCorrectOpt = q.type === 'single' ? q.answer === opt.key : q.answer.includes(opt.key);
+      if (showResult) {
+        if (isCorrectOpt) cls += ' correct';
+        else if (isSelected) cls += ' wrong';
+      } else if (isSelected) {
+        cls += ' selected';
+      }
+      let fn = '';
+      if (isStage) fn = q.type === 'single' ? `submitStageChoice('${opt.key}')` : `toggleStageMulti('${opt.key}')`;
+      else fn = q.type === 'single' ? `selectSingleOrJudge('${opt.key}')` : `toggleMultiOption('${opt.key}')`;
+      return `<button class="${cls}" ${isStage && showResult ? 'disabled' : ''} onclick="${fn}">
+        <span class="opt-key">${opt.key}</span>
+        <span>${escapeHtml(opt.text)}</span>
+      </button>`;
+    }).join('') + `</div>`;
+
+    if (q.type === 'multi' && !showResult && (!isExam || isStage)) {
+      const cnt = stagedMulti ? stagedMulti.size : 0;
+      const submitFn = isStage ? 'submitStageMulti()' : 'submitMulti()';
+      html += `<div class="multi-submit-row" ${isStage ? 'style="justify-content:space-between;"' : ''}>
+        ${isStage
+          ? `<span style="font-size:12.5px;color:var(--text-muted);">多选题 · 已选 ${cnt} 项</span><button class="${primaryBtnCls}" ${cnt === 0 ? 'disabled' : ''} onclick="${submitFn}">检查答案</button>`
+          : `<button class="${primaryBtnCls}" ${cnt === 0 ? 'disabled' : ''} onclick="${submitFn}">确认提交 (${cnt} 项)</button><span style="font-size:12px;color:var(--text-muted);">多选题可选择多项后点击确认</span>`}
+      </div>`;
+    }
+    return html;
+  }
+
+  if (q.type === 'judge') {
+    const items = [{ val: true, label: '正确 (√)' }, { val: false, label: '错误 (×)' }];
+    return `<div class="judge-grid">` + items.map(it => {
+      let cls = optBtnCls;
+      const isSelected = choice === it.val;
+      const isCorrectOpt = q.answer === it.val;
+      if (showResult) {
+        if (isCorrectOpt) cls += ' correct';
+        else if (isSelected) cls += ' wrong';
+      } else if (isSelected) cls += ' selected';
+      const fn = isStage ? `submitStageChoice(${it.val})` : `selectSingleOrJudge(${it.val})`;
+      return `<button class="${cls}" ${isStage && showResult ? 'disabled' : ''} onclick="${fn}">${it.label}</button>`;
+    }).join('') + `</div>`;
+  }
+
+  if (q.type === 'fill') {
+    const specs = Array.isArray(q.answer) ? q.answer : [];
+    const curVals = showResult && Array.isArray(choice) ? choice : fillDraft;
+    const submitFn = isStage ? `submitStageFill(${q.id})` : `submitClassicFill(${q.id})`;
+    const rows = specs.map((spec, i) => {
+      const val = isRecite ? splitFillVariants(spec)[0] : (curVals[i] || '');
+      let cls = 'fill-input';
+      if (showResult && !isRecite) {
+        const blankOk = q.unordered
+          ? specs.some(sp => isFillBlankCorrect(val, sp))
+          : isFillBlankCorrect(val, spec);
+        cls += blankOk ? ' ok' : ' err';
+      }
+      const enterHandler = (!showResult && !isExam && i === specs.length - 1)
+        ? `onkeydown="if(event.key==='Enter'){event.preventDefault();${submitFn};}"`
+        : '';
+      return `<div class="fill-row">
+        <span class="fill-label">第 ${i + 1} 空</span>
+        <input type="text" class="${cls}" value="${escapeHtml(val)}" placeholder="请输入第 ${i + 1} 空答案…" ${showResult ? 'disabled' : ''} oninput="onFillInput(${q.id}, ${i}, this.value, ${isStage})" ${enterHandler} />
+      </div>`;
+    }).join('');
+    const actionBtn = (!showResult && !isExam)
+      ? `<div class="multi-submit-row" style="justify-content:space-between;">
+          <span style="font-size:12px;color:var(--text-muted);">${q.unordered ? '多空顺序可互换 · 回车可直接提交' : '按空顺序作答 · 回车可直接提交'}</span>
+          <button class="${primaryBtnCls}" onclick="${submitFn}">提交填空</button>
+        </div>`
+      : (isExam && !showResult ? `<div style="font-size:12px;color:var(--text-muted);margin-top:4px;">填好后切题继续，最后点上方「交卷判分」统一判分</div>` : '');
+    return `<div class="fill-box">${rows}${actionBtn}</div>`;
+  }
+
+  if (q.type === 'essay') {
+    const showModel = revealed || showResult || isRecite;
+    const revealFn = isStage ? `revealStageEssay(${q.id})` : `revealClassicEssay(${q.id})`;
+    const evalOkFn = isStage ? `evalStageEssay(${q.id}, true)` : `evalClassicEssay(${q.id}, true)`;
+    const evalErrFn = isStage ? `evalStageEssay(${q.id}, false)` : `evalClassicEssay(${q.id}, false)`;
+    const draftHtml = !isRecite
+      ? `<textarea class="essay-scratchpad" placeholder="先脑内回忆或在此输入关键词/答题提纲（选填），再展开标准答案自检…" ${showResult ? 'disabled' : ''} oninput="onEssayInput(${q.id}, this.value)">${escapeHtml(essayDrafts[q.id] || '')}</textarea>`
+      : '';
+    if (!showModel) {
+      return `<div class="essay-box">
+        ${draftHtml}
+        <div>
+          <button class="${primaryBtnCls}" onclick="${revealFn}">👀 查看采分点与背诵范文</button>
+        </div>
+      </div>`;
+    }
+    const kps = Array.isArray(q.keyPoints) && q.keyPoints.length
+      ? `<div class="essay-kp-wrap">${q.keyPoints.map(kp => `<span class="essay-kp-tag">★ ${escapeHtml(kp)}</span>`).join('')}</div>`
+      : '';
+    const evalBtns = !showResult && !isRecite
+      ? `<div class="essay-eval-row">
+          <button class="${primaryBtnCls}" onclick="${evalOkFn}">✅ 已背熟（记对）</button>
+          <button class="${secBtnCls}" onclick="${evalErrFn}">❌ 没记住（进错题本）</button>
+        </div>`
+      : '';
+    return `<div class="essay-box">
+      ${draftHtml}
+      <div class="essay-answer-card">
+        ${kps}
+        <div class="essay-model-text">${escapeHtml(q.answer || '')}</div>
+        ${evalBtns}
+      </div>
+    </div>`;
+  }
+  return '';
 }
 
 function renderStage() {
@@ -2245,61 +2514,28 @@ function renderStage() {
   const isFav = state.favs.has(q.id);
   const inWrong = state.wrongs.has(q.id);
 
-  let optionsHtml = '';
-  if (q.type === 'single' || q.type === 'multi') {
-    const userChoice = rec ? rec.choice : Array.from(activeStage.stagedMulti);
-    optionsHtml = `<div class="options-list">` + q.options.map(opt => {
-      let cls = 'duo-opt';
-      const isSelected = q.type === 'single'
-        ? userChoice === opt.key
-        : Array.isArray(userChoice) && userChoice.includes(opt.key);
-      const isCorrectOpt = q.type === 'single'
-        ? q.answer === opt.key
-        : q.answer.includes(opt.key);
-      if (rec) {
-        if (isCorrectOpt) cls += ' correct';
-        else if (isSelected) cls += ' wrong';
-      } else if (isSelected) {
-        cls += ' selected';
-      }
-      const fn = q.type === 'single' ? `submitStageChoice('${opt.key}')` : `toggleStageMulti('${opt.key}')`;
-      return `<button class="${cls}" ${rec ? 'disabled' : ''} onclick="${fn}">
-        <span class="opt-key">${opt.key}</span>
-        <span>${escapeHtml(opt.text)}</span>
-      </button>`;
-    }).join('') + `</div>`;
-
-    if (q.type === 'multi' && !rec) {
-      const cnt = activeStage.stagedMulti.size;
-      optionsHtml += `<div class="multi-submit-row" style="justify-content:space-between;">
-        <span style="font-size:12.5px;color:var(--text-muted);">多选题 · 已选 ${cnt} 项</span>
-        <button class="duo-btn" ${cnt === 0 ? 'disabled' : ''} onclick="submitStageMulti()">检查答案</button>
-      </div>`;
-    }
-  } else {
-    const items = [{ val: true, label: '正确 (√)' }, { val: false, label: '错误 (×)' }];
-    optionsHtml = `<div class="judge-grid">` + items.map(it => {
-      let cls = 'duo-opt';
-      const isSelected = rec && rec.choice === it.val;
-      const isCorrectOpt = q.answer === it.val;
-      if (rec) {
-        if (isCorrectOpt) cls += ' correct';
-        else if (isSelected) cls += ' wrong';
-      }
-      return `<button class="${cls}" ${rec ? 'disabled' : ''} onclick="submitStageChoice(${it.val})">${it.label}</button>`;
-    }).join('') + `</div>`;
-  }
+  const stageChoice = rec
+    ? rec.choice
+    : (q.type === 'multi' ? Array.from(activeStage.stagedMulti) : undefined);
+  const optionsHtml = renderQuestionBodyHtml(q, {
+    isStage: true,
+    choice: stageChoice,
+    showResult: Boolean(rec),
+    stagedMulti: activeStage.stagedMulti,
+    fillDraft: activeStage.stagedFill[q.id] || [],
+    revealed: Boolean(activeStage.revealed[q.id])
+  });
 
   let fbHtml = '';
   if (rec) {
     const ok = rec.correct;
     const praise = PRAISE_LIST[idx % PRAISE_LIST.length];
-    const headTitle = ok ? `✓ ${praise}` : `✕ 正确答案：${formatAnswerText(q)}`;
+    const headTitle = ok ? `✓ ${praise}` : (q.type === 'essay' ? '✕ 已收进错题本，多看两遍采分点' : `✕ 正确答案：${formatAnswerText(q)}`);
     const nextLabel = idx === questions.length - 1 ? '查看本关成绩 →' : '继续 →';
     fbHtml = `
       <div class="stage-feedback ${ok ? 'ok' : 'err'}">
         <div class="stage-fb-head">
-          <div class="stage-fb-title" style="color:${ok ? 'var(--green)' : 'var(--red)'}">${headTitle}</div>
+          <div class="stage-fb-title" style="color:${ok ? 'var(--green)' : 'var(--red)'}">${escapeHtml(headTitle)}</div>
           <button class="duo-btn ${ok ? '' : 'danger'}" onclick="nextStageStep()">${nextLabel}</button>
         </div>
         ${formatFeedbackBody(q.explanation)}
@@ -2309,7 +2545,7 @@ function renderStage() {
 
   let stageMascotHtml = '';
   if (!rec) {
-    const hasStaged = q.type === 'multi' && activeStage.stagedMulti.size > 0;
+    const hasStaged = (q.type === 'multi' && activeStage.stagedMulti.size > 0) || (q.type === 'essay' && activeStage.revealed[q.id]);
     if (hasStaged) {
       stageMascotHtml = renderMascotBar({ mood: 'doubt', text: pickLine('doubt', q.id) });
     } else if (inWrong) {
@@ -2345,7 +2581,7 @@ function renderStage() {
     <div class="stage-card">
       <div class="q-meta">
         <div class="q-tags">
-          <span class="tag tag-type">${typeLabel(q.type)}</span>
+          <span class="tag tag-type">${escapeHtml(typeLabel(q.type, q))}</span>
           <span class="tag">${escapeHtml(level.title)} · ${idx + 1}/${questions.length}</span>
           ${inWrong ? `<span class="tag tag-wrong">错题本中</span>` : ''}
         </div>
@@ -2380,6 +2616,8 @@ function getFilteredQuestions() {
     const kw = searchQuery.trim().toLowerCase();
     base = base.filter(q =>
       q.stem.toLowerCase().includes(kw) ||
+      (q.chapter && q.chapter.toLowerCase().includes(kw)) ||
+      (q.cardTag && q.cardTag.toLowerCase().includes(kw)) ||
       (q.options && q.options.some(o => o.text.toLowerCase().includes(kw)))
     );
   }
@@ -2435,6 +2673,9 @@ function restartPractice() {
   }
   state.answers = {};
   multiStaged = {};
+  fillStaged = {};
+  essayDrafts = {};
+  essayRevealed = {};
   practiceStartedAt = Date.now();
   currentIdx = 0;
   saveState();
@@ -2497,12 +2738,18 @@ function restartExam() {
   refreshList();
 }
 
+function hasNonEmptyExamAns(ua) {
+  if (ua === undefined || ua === null) return false;
+  if (Array.isArray(ua)) return ua.some(x => String(x ?? '').trim() !== '');
+  return true;
+}
+
 function submitExam() {
   examSubmitted = true;
   let right = 0, answered = 0;
   for (const q of currentList) {
     const ua = examAnswers[q.id];
-    if (ua !== undefined) {
+    if (hasNonEmptyExamAns(ua)) {
       answered++;
       if (isAnswerCorrect(q, ua)) right++;
       else state.wrongs.add(q.id);
@@ -2598,8 +2845,8 @@ function renderSheet() {
     if (i === currentIdx) cls += ' current';
     if (mode === 'exam') {
       const ua = examAnswers[q.id];
-      if (examSubmitted && ua !== undefined) cls += isAnswerCorrect(q, ua) ? ' right' : ' wrong';
-      else if (ua !== undefined) cls += ' current';
+      if (examSubmitted && hasNonEmptyExamAns(ua)) cls += isAnswerCorrect(q, ua) ? ' right' : ' wrong';
+      else if (hasNonEmptyExamAns(ua)) cls += ' current';
     } else if (mode === 'wrong') {
       if (wrongAnswers[q.id]) cls += wrongAnswers[q.id].correct ? ' right' : ' wrong';
     } else if (state.answers[q.id]) {
@@ -2683,10 +2930,65 @@ function submitMulti() {
   renderStats(); renderSheet(); renderQuestion();
 }
 
+function submitClassicFill(qid) {
+  const q = currentList[currentIdx];
+  if (!q || q.id !== qid || mode === 'exam' || mode === 'recite') return;
+  const n = (q.answer || []).length;
+  const vals = Array.from({ length: n }, (_, i) => (fillStaged[qid]?.[i] || '').trim());
+  if (vals.every(v => !v)) { alert('请至少填写一个空后再提交验证哦~'); return; }
+  const ok = isAnswerCorrect(q, vals);
+  playSfx(ok ? 'correct' : 'wrong');
+  if (mode === 'wrong') {
+    wrongAnswers[q.id] = { choice: vals, correct: ok };
+    delete fillStaged[q.id];
+    renderStats(); renderSheet(); renderQuestion();
+    return;
+  }
+  state.answers[q.id] = { choice: vals, correct: ok };
+  if (!ok) state.wrongs.add(q.id);
+  delete fillStaged[q.id];
+  saveState();
+  updateHeaderCounts();
+  renderStats(); renderSheet(); renderQuestion();
+}
+
+function revealClassicEssay(qid) {
+  essayRevealed[qid] = true;
+  renderQuestion();
+}
+
+function evalClassicEssay(qid, mastered) {
+  const q = currentList[currentIdx];
+  if (!q || q.id !== qid || mode === 'recite') return;
+  essayRevealed[qid] = true;
+  if (mode === 'exam') {
+    if (examSubmitted) return;
+    examAnswers[q.id] = mastered ? '已掌握' : '待巩固';
+    renderStats(); renderSheet(); renderQuestion();
+    return;
+  }
+  const choice = mastered ? '已掌握' : '待巩固';
+  const ok = Boolean(mastered);
+  playSfx(ok ? 'correct' : 'wrong');
+  if (mode === 'wrong') {
+    wrongAnswers[q.id] = { choice, correct: ok };
+    renderStats(); renderSheet(); renderQuestion();
+    return;
+  }
+  state.answers[q.id] = { choice, correct: ok };
+  if (ok) state.wrongs.delete(q.id);
+  else state.wrongs.add(q.id);
+  saveState();
+  updateHeaderCounts();
+  renderStats(); renderSheet(); renderQuestion();
+}
+
 function redoQuestion(id) {
   if (mode === 'wrong') delete wrongAnswers[id];
   else delete state.answers[id];
   delete multiStaged[id];
+  delete fillStaged[id];
+  delete essayRevealed[id];
   saveState();
   renderStats(); renderSheet(); renderQuestion();
 }
@@ -2700,6 +3002,9 @@ function resetProgress() {
   state.bestStreak = 0;
   wrongAnswers = {};
   multiStaged = {};
+  fillStaged = {};
+  essayDrafts = {};
+  essayRevealed = {};
   saveState();
   refreshList();
 }
@@ -2725,51 +3030,35 @@ function renderQuestion() {
     else if (q.type === 'multi' && multiStaged[q.id]) userAns = Array.from(multiStaged[q.id]);
   }
 
-  let optionsHtml = '';
-  if (q.type === 'single' || q.type === 'multi') {
-    optionsHtml = `<div class="options-list">` + q.options.map(opt => {
-      let cls = 'opt-btn';
-      const isSelected = q.type === 'single'
-        ? userAns === opt.key
-        : Array.isArray(userAns) && userAns.includes(opt.key);
-      const isCorrectOpt = q.type === 'single' ? q.answer === opt.key : q.answer.includes(opt.key);
-      if (showResult) {
-        if (isCorrectOpt) cls += ' correct';
-        else if (isSelected) cls += ' wrong';
-      } else if (isSelected) cls += ' selected';
-      const clickFn = q.type === 'single' ? `selectSingleOrJudge('${opt.key}')` : `toggleMultiOption('${opt.key}')`;
-      return `<button class="${cls}" onclick="${clickFn}"><span class="opt-key">${opt.key}</span><span>${escapeHtml(opt.text)}</span></button>`;
-    }).join('') + `</div>`;
-
-    if (q.type === 'multi' && mode !== 'recite' && mode !== 'exam' && !showResult) {
-      const count = multiStaged[q.id] ? multiStaged[q.id].size : 0;
-      optionsHtml += `<div class="multi-submit-row">
-        <button class="btn btn-primary" ${count === 0 ? 'disabled' : ''} onclick="submitMulti()">确认提交 (${count} 项)</button>
-        <span style="font-size:12px;color:var(--text-muted);">多选题可选择多项后点击确认</span>
-      </div>`;
-    }
-  } else {
-    const items = [{ val: true, label: '正确 (√)' }, { val: false, label: '错误 (×)' }];
-    optionsHtml = `<div class="judge-grid">` + items.map(it => {
-      let cls = 'opt-btn';
-      const isSelected = userAns === it.val;
-      const isCorrectOpt = q.answer === it.val;
-      if (showResult) {
-        if (isCorrectOpt) cls += ' correct';
-        else if (isSelected) cls += ' wrong';
-      } else if (isSelected) cls += ' selected';
-      return `<button class="${cls}" onclick="selectSingleOrJudge(${it.val})">${it.label}</button>`;
-    }).join('') + `</div>`;
-  }
+  const fillDraft = (mode === 'exam')
+    ? (Array.isArray(examAnswers[q.id]) ? examAnswers[q.id] : [])
+    : (fillStaged[q.id] || []);
+  const optionsHtml = renderQuestionBodyHtml(q, {
+    isStage: false,
+    choice: userAns,
+    showResult,
+    isExam: mode === 'exam',
+    isRecite: mode === 'recite',
+    stagedMulti: multiStaged[q.id] || null,
+    fillDraft,
+    revealed: Boolean(essayRevealed[q.id])
+  });
 
   let feedbackHtml = '';
-  if (showResult) {
+  if (showResult && q.type !== 'essay') {
     const ok = mode === 'recite' ? true : (userAns !== undefined && isAnswerCorrect(q, userAns));
     const cls = mode === 'recite' ? 'feedback-box' : (ok ? 'feedback-box ok' : 'feedback-box err');
     const title = mode === 'recite'
       ? `参考答案：${formatAnswerText(q)}`
       : (userAns === undefined ? `未作答 · 参考答案：${formatAnswerText(q)}` : (ok ? '回答正确' : `回答错误 · 正确答案：${formatAnswerText(q)}`));
-    feedbackHtml = `<div class="${cls}"><div class="feedback-title">${title}</div>${formatFeedbackBody(q.explanation)}</div>`;
+    feedbackHtml = `<div class="${cls}"><div class="feedback-title">${escapeHtml(title)}</div>${formatFeedbackBody(q.explanation)}</div>`;
+  } else if (showResult && q.type === 'essay') {
+    const noteHtml = formatFeedbackBody(q.explanation);
+    if (noteHtml) {
+      const ok = mode === 'recite' ? true : (userAns !== undefined && isAnswerCorrect(q, userAns));
+      const cls = mode === 'recite' ? 'feedback-box' : (ok ? 'feedback-box ok' : 'feedback-box err');
+      feedbackHtml = `<div class="${cls}"><div class="feedback-title">${ok ? '✓ 已掌握要点' : '错题复习提示'}</div>${noteHtml}</div>`;
+    }
   }
 
   const dupTag = q.isDuplicateOf ? `<span class="tag tag-dup">重复 #${q.isDuplicateOf}</span>` : '';
@@ -2777,8 +3066,9 @@ function renderQuestion() {
   const hasAnswered = mode === 'wrong' ? Boolean(wrongAnswers[q.id]) : Boolean(state.answers[q.id]);
 
   const hasPendingPick = !showResult && (
-    (mode === 'exam' && userAns !== undefined && (!Array.isArray(userAns) || userAns.length > 0)) ||
-    (q.type === 'multi' && mode !== 'exam' && mode !== 'recite' && multiStaged[q.id]?.size > 0)
+    (mode === 'exam' && userAns !== undefined && (!Array.isArray(userAns) || userAns.some(x => x !== '' && x !== undefined))) ||
+    (q.type === 'multi' && mode !== 'exam' && mode !== 'recite' && multiStaged[q.id]?.size > 0) ||
+    (q.type === 'essay' && mode !== 'recite' && essayRevealed[q.id])
   );
 
   let classicMascotHtml = '';
@@ -2797,11 +3087,12 @@ function renderQuestion() {
     classicMascotHtml = renderMascotBar({ mood: 'think', text: pickLine('think', q.id) });
   }
 
+  const labelShort = typeLabel(q.type, q);
   card.innerHTML = `
     <div class="q-meta">
       <div class="q-tags">
-        <span class="tag tag-type">${typeLabel(q.type)}</span>
-        <span class="tag">第 ${currentIdx + 1} 题 · 原${typeLabel(q.type).slice(0,2)} ${q.origNo}</span>
+        <span class="tag tag-type">${escapeHtml(labelShort)}</span>
+        <span class="tag">第 ${currentIdx + 1} 题 · 原${escapeHtml(labelShort.slice(0,2))} ${q.origNo}</span>
         ${q.chapter ? `<span class="tag">${escapeHtml(q.chapter)}</span>` : ''}
         ${wrongTag}
         ${dupTag}
@@ -2827,7 +3118,8 @@ function renderQuestion() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  const tag = document.activeElement ? document.activeElement.tagName : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   if (mode === 'stage' && activeStage) {
     if (e.key === 'Escape') { setMode('map'); return; }
     if (activeStage.finished) return;
@@ -2877,11 +3169,14 @@ function buildSummaryData() {
   const byType = {
     single: { label: '单选题', total: 0, answered: 0, correct: 0 },
     multi: { label: '多选题', total: 0, answered: 0, correct: 0 },
-    judge: { label: '判断题', total: 0, answered: 0, correct: 0 }
+    judge: { label: '判断题', total: 0, answered: 0, correct: 0 },
+    fill: { label: '填空题', total: 0, answered: 0, correct: 0 },
+    essay: { label: '主观背诵', total: 0, answered: 0, correct: 0 }
   };
   const byChapter = {};
   const wrongItems = [];
   for (const q of pool) {
+    if (!byType[q.type]) byType[q.type] = { label: typeLabel(q.type, q), total: 0, answered: 0, correct: 0 };
     byType[q.type].total++;
     const ch = q.chapter || '其他';
     if (!byChapter[ch]) byChapter[ch] = { name: ch, total: 0, answered: 0, correct: 0, wrong: 0 };
@@ -2906,7 +3201,7 @@ function buildSummaryData() {
 function openSummary() {
   const s = buildSummaryData();
   const rate = s.answered ? Math.round((s.correct / s.answered) * 100) : 0;
-  const typeRows = Object.values(s.byType).map(t => {
+  const typeRows = Object.values(s.byType).filter(t => t.total > 0).map(t => {
     const r = t.answered ? Math.round((t.correct / t.answered) * 100) : 0;
     return `<div class="summary-row">
       <span><strong>${t.label}</strong>（已答 ${t.answered}/${t.total}）</span>
@@ -3121,8 +3416,9 @@ function renderHistoryModal() {
 }
 function formatUserChoice(q, c) {
   if (q.type === 'judge') return c ? '正确(√)' : '错误(×)';
+  if (q.type === 'fill' && Array.isArray(c)) return c.map(x => x || '(未填)').join('；');
   if (Array.isArray(c)) return c.join('、');
-  return String(c);
+  return String(c ?? '');
 }
 
 function copySummaryReport() {
@@ -3131,6 +3427,7 @@ function copySummaryReport() {
   let txt = `【${SUBJECT_SHORT}本轮总结】\n总进度：${s.answered}/${s.poolTotal}，答对 ${s.correct} 题，正确率 ${rate}%，错题本 ${state.wrongs.size} 题，收藏 ${state.favs.size} 题\n\n`;
   txt += `【分题型】\n`;
   for (const t of Object.values(s.byType)) {
+    if (t.total === 0) continue;
     const r = t.answered ? Math.round((t.correct / t.answered) * 100) : 0;
     txt += `- ${t.label}：对 ${t.correct}/${t.answered}（${r}%）\n`;
   }
@@ -3142,7 +3439,7 @@ function copySummaryReport() {
   if (s.wrongItems.length) {
     txt += `\n【错题明细（共 ${s.wrongItems.length} 题）】\n`;
     s.wrongItems.forEach(({ q, choice }, i) => {
-      txt += `${i + 1}. [${typeLabel(q.type)}|${q.chapter}] ${q.stem}（我选：${formatUserChoice(q, choice)}｜正解：${formatAnswerText(q)}）\n`;
+      txt += `${i + 1}. [${typeLabel(q.type, q)}|${q.chapter}] ${q.stem}（我的作答：${formatUserChoice(q, choice)}｜正解：${formatAnswerText(q)}）\n`;
     });
   }
   navigator.clipboard.writeText(txt).then(() => {
@@ -3152,10 +3449,29 @@ function copySummaryReport() {
   });
 }
 
+function initTypeFilters() {
+  const grp = document.getElementById('typeFilterGroup');
+  if (!grp) return;
+  const present = new Set(QUIZ_DATA.map(q => q.type));
+  const defs = [
+    { key: 'all', label: '全部' },
+    { key: 'single', label: '单选题' },
+    { key: 'multi', label: '多选题' },
+    { key: 'judge', label: '判断题' },
+    { key: 'fill', label: '填空题' },
+    { key: 'essay', label: '主观背诵' }
+  ];
+  grp.innerHTML = defs
+    .filter(d => d.key === 'all' || present.has(d.key))
+    .map(d => `<button class="tab-btn ${typeFilter === d.key ? 'active' : ''}" data-type="${d.key}" onclick="setTypeFilter('${d.key}')">${d.label}</button>`)
+    .join('');
+}
+
 // Init
 applyTheme();
 applySoundBtn();
 applyMemeBtn();
+initTypeFilters();
 let resynced = false;
 const qMap = new Map(QUIZ_DATA.map(q => [q.id, q]));
 for (const [idStr, rec] of Object.entries(state.answers)) {
