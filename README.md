@@ -47,11 +47,13 @@
    - **背题模式**：直接展开答案与教材页码/原文出处；
    - **错题本**：每次进入自动隐藏旧错答并随机洗牌重刷，可一键移出已掌握题目；
    - **收藏夹** + **题型筛选** + **自动去重** + **实时搜索**。
-3. **表情包互动与 6 种 CSS 动效**：内置 6 张透明抠图表情包（`idle` / `think` / `doubt` / `happy` / `combo` / `oops`），支持多选或测验待确认时的「真的假的？」歪头互动，并可一键切换「热梗 / 助学」台词与静音开关。
-4. **做题记录 & AI 复盘导出**：
+4. **表情包互动与 6 种 CSS 动效**：内置 6 张透明抠图表情包（`idle` / `think` / `doubt` / `happy` / `combo` / `oops`），支持多选或测验待确认时的「真的假的？」歪头互动，并可一键切换「热梗 / 助学」台词与静音开关。
+5. **做题记录 & AI 复盘导出**：
    - **做题记录**：自动记录每次闯关、随机测验交卷、顺序重开及错题重刷的时间、用时与正确率，支持按模式筛选及随时点击「保存当前成绩」打卡；
    - **本轮总结**：分题型、分章节正确率诊断，支持一键复制格式化错题报告发给 AI 复盘。
-5. **一键提取与自定义扩展**：
+6. **手机竖屏深度适配**：针对 `≤640px` 小屏优化了顶栏空间占用——模式标签栏采用单行横向平滑滚动、品牌标题自动截断不折行、底部角标改为静态居中排布，彻底杜绝遮挡答题卡按钮或横向溢出。
+7. **多科合集大厅（Multi-Subject Hub）**：自带 `scripts/build_hub.py` 与 `resources/hub_template.html`，可将多门课程的 JSON 题库、独立 `quiz-forge` HTML 或 `<iframe srcdoc>` 合集一键打包成带统一门户（跨科汇总已刷题数 / 错题数 / 总 XP / 做题记录）、共享去重表情包资源及 `← 科目大厅` 导航的静态多科网站。
+8. **一键提取与自定义扩展**：
    - 自带 Word 红色字答案 / 高亮标注自动提取脚本（`.doc` / `.docx` / `.pdf`）；
    - 自带白底图片批量抠图脚本，可将 6 张表情包换成任意你喜欢的形象。
 
@@ -88,8 +90,11 @@ git clone https://github.com/ess434879-dotcom/quiz-forge.git ~/.agents/skills/qu
 依赖：Python 3.9+（无需额外前端打包工具）。
 
 ```bash
-# 1. 用自带示例题库生成网站并启动本地预览（http://127.0.0.1:8765/）
+# 1. 用自带示例题库生成单科网站并启动本地预览（http://127.0.0.1:8765/）
 python scripts/build_quiz.py examples/sample_questions.json --out-dir ./dist --title "计算机网络刷题系统" --serve 8765
+
+# 2. 用自带双科示例生成多科刷题大厅（门户 + 共享贴图 + 子科路由）
+python scripts/build_hub.py examples/sample_hub.json --out-dir ./dist-hub --serve 8766
 ```
 
 提取带红字答案标注的 `.doc` / `.docx` 或 `.pdf` 文本：
@@ -109,18 +114,22 @@ python scripts/cutout_sticker.py --map "idle=1.jpg,think=2.jpg,doubt=3.jpg,happy
 
 ## 部署生成后的刷题网站
 
-执行 `build_quiz.py` 后，输出目录（如 `./dist`）只包含纯静态文件：
+执行 `build_quiz.py`（单科）或 `build_hub.py`（多科大厅）后，输出目录只包含纯静态文件：
 
 ```text
+# 单科输出（build_quiz.py）
 dist/
 ├── index.html
 └── assets/
-    ├── idle.png
-    ├── think.png
-    ├── doubt.png
-    ├── happy.png
-    ├── combo.png
-    └── oops.png
+    ├── idle.png / think.png / doubt.png
+    └── happy.png / combo.png / oops.png
+
+# 多科大厅输出（build_hub.py）
+dist-hub/
+├── index.html          # 多科门户首页（实时聚合各科 localStorage 进度）
+├── assets/             # 全站共享 6 张去重透明贴图
+├── networks/index.html # 子科 1（自动注入「← 科目大厅」与手机端优化）
+└── os/index.html       # 子科 2
 ```
 
 可以直接托管到任何静态服务器或云平台（**GitHub Pages、Cloudflare Pages、Vercel、Nginx / 腾讯云 Lighthouse** `/var/www/...` 等）。
@@ -130,13 +139,15 @@ dist/
 ## 目录说明
 
 - `SKILL.md`：Agent 主运行手册
-- `references/schema.md`：标准题库 JSON 与 `config.json` 配置说明
-- `resources/template.html`：通用响应式前端模板
+- `references/schema.md`：标准题库 JSON、`config.json` 与多科大厅 `hub.json` 配置说明
+- `resources/template.html`：通用响应式单科前端模板（含手机竖屏布局优化）
+- `resources/hub_template.html`：多科刷题大厅门户模板
 - `resources/assets/*.png`：内置 6 张透明抠图表情包素材
 - `scripts/extract_doc.py`：`.doc` / `.docx` / `.pdf` / `.txt` 文本与红字标注提取工具
 - `scripts/cutout_sticker.py`：透明 PNG 表情包批处理抠图工具
-- `scripts/build_quiz.py`：题库验证、去重、分关与构建脚本
-- `examples/sample_questions.json`：示例题库
+- `scripts/build_quiz.py`：单科题库验证、去重、分关与构建脚本
+- `scripts/build_hub.py`：多科合集门户打包脚本（支持 JSON、独立 HTML 与 `iframe srcdoc` 合集）
+- `examples/sample_questions.json` / `examples/sample_os_questions.json` / `examples/sample_hub.json`：单科与多科大厅示例
 
 ## License
 

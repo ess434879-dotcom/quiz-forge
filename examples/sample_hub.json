@@ -1,0 +1,25 @@
+{
+  "title": "计算机基础双科刷题大厅",
+  "heroTitle": "欢迎进入多科刷题大厅",
+  "heroSub": "同源独立存档，汇总展示各科刷题进度、待清错题与总 XP；支持点击卡片直达对应科目。",
+  "courses": [
+    {
+      "slug": "networks",
+      "icon": "网",
+      "accent": "#d1242f",
+      "title": "计算机网络",
+      "desc": "单选 / 多选 / 判断 / 填空 / 简答全题型示例",
+      "tags": ["五类全题型", "含主观背诵卡"],
+      "sourceJson": "./sample_questions.json"
+    },
+    {
+      "slug": "os",
+      "icon": "操",
+      "accent": "#0f766e",
+      "title": "操作系统",
+      "desc": "进程调度、死锁条件与请求分页核心考点",
+      "tags": ["核心概念", "高频考点"],
+      "sourceJson": "./sample_os_questions.json"
+    }
+  ]
+}

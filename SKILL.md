@@ -15,12 +15,14 @@ Build a polished, single-directory interactive objective-question quiz web app f
 
 ## Bundled Files
 
-- Template frontend: [resources/template.html](./resources/template.html)
+- Template frontend: [resources/template.html](./resources/template.html) (mobile-portrait responsive: horizontal-scroll mode tabs, compact header, static non-occluding footer)
+- Multi-subject portal template: [resources/hub_template.html](./resources/hub_template.html)
 - Default 6 transparent PNG meme stickers: [resources/assets/](./resources/assets) (`idle.png`, `think.png`, `doubt.png`, `happy.png`, `combo.png`, `oops.png`)
 - Document extractor (`.doc` / `.docx` / `.pdf` / `.txt` / `.md`): [scripts/extract_doc.py](./scripts/extract_doc.py)
 - Custom sticker cutout tool: [scripts/cutout_sticker.py](./scripts/cutout_sticker.py)
-- Quiz compiler & local server: [scripts/build_quiz.py](./scripts/build_quiz.py)
-- JSON schema & config options: [references/schema.md](./references/schema.md)
+- Single-course quiz compiler & local server: [scripts/build_quiz.py](./scripts/build_quiz.py)
+- Multi-subject portal hub builder: [scripts/build_hub.py](./scripts/build_hub.py)
+- JSON schema & hub config options: [references/schema.md](./references/schema.md)
 
 ---
 
@@ -78,9 +80,24 @@ Optional flags:
 - `--assets-dir <dir>` to override default stickers
 - `--serve 8765` to immediately launch `http://127.0.0.1:8765/`
 
-### Step 6: Validate & Verify
+### Step 6: (Optional) Merge Multiple Courses into a Portal Hub
+
+When the user wants to host multiple courses under one domain/server with a unified entry dashboard (live cross-subject `localStorage` KPIs, shared `assets/*.png` deduplicating inline base64 images, `← 科目大厅` back link, and unified mobile portrait CSS polish), create a `hub.json` (see [references/schema.md](./references/schema.md#4-multi-subject-hub-config-hubjson)) and run:
+
+```bash
+python "<SKILL_DIR>/scripts/build_hub.py" hub.json --out-dir "<hub-out-dir>"
+```
+
+Each course entry in `hub.json` can point to:
+- `sourceJson`: a normalized `questions.json` (compiled automatically via `template.html`),
+- `sourceHtml`: an already-built standalone `quiz-forge` `index.html`, or
+- `bundleHtml` + `frameId`: an `<iframe id="..." srcdoc="...">` sub-app inside a single-file merged HTML export.
+
+Use `--absolute-paths` if deploying strictly at a domain root (`/`, `/assets/`), or keep the default relative paths (`../`, `../assets/`) so the hub works on both root servers and GitHub Pages subpaths.
+
+### Step 7: Validate & Verify
 
 Before delivering to the user:
-1. Confirm `build_quiz.py` exited cleanly with 0 validation errors and generated `<out-dir>/index.html` + all 6 `<out-dir>/assets/*.png` files.
-2. Verify inline `<script>` syntax (`node --check` if Node is available).
-3. Serve via HTTP (`python -m http.server <port> --directory "<out-dir>"`) — never rely on `file://` for relative `assets/*.png` and clipboard API verification — and confirm zero console errors, all 6 stickers load HTTP 200, and saving an attempt populates **「做题记录」**.
+1. Confirm `build_quiz.py` (or `build_hub.py`) exited cleanly with 0 validation errors and generated `<out-dir>/index.html` + all 6 `<out-dir>/assets/*.png` files (and `<out-dir>/<slug>/index.html` for hubs).
+2. Verify inline `<script>` syntax (`node --check` if Node is available; `build_hub.py` runs this automatically).
+3. Serve via HTTP (`python -m http.server <port> --directory "<out-dir>"`) — never rely on `file://` for relative `assets/*.png` and clipboard API verification — and confirm zero console errors, all 6 stickers load HTTP 200, mobile portrait (`390×844`) has zero horizontal overflow or footer occlusion, and saving an attempt populates **「做题记录」**.

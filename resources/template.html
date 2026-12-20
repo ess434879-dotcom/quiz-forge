@@ -1305,21 +1305,25 @@
   /* Mobile Portrait */
   @media (max-width: 640px) {
     .topbar { position: static; }
-    .topbar-inner { padding: 10px 12px; gap: 8px; }
-    .brand { font-size: 15px; }
-    .top-right { width: 100%; justify-content: space-between; gap: 6px; }
-    .mode-group { width: 100%; flex-wrap: wrap; justify-content: space-between; }
-    .mode-btn { flex: 1 1 auto; text-align: center; padding: 6px 7px; font-size: 12px; }
-    .map-container { margin: 12px auto 44px; padding: 0 10px; }
+    .topbar-inner { padding: 8px 10px; gap: 7px; }
+    .brand { font-size: 14.5px; gap: 6px; min-width: 0; overflow: hidden; }
+    .brand span:not(.brand-dot):not(.brand-badge) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .brand-badge { flex-shrink: 0; font-size: 11px; padding: 1px 6px; white-space: nowrap; }
+    .top-right { width: 100%; justify-content: flex-start; gap: 6px; }
+    .mode-group { width: 100%; overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    .mode-group::-webkit-scrollbar { display: none; }
+    .mode-btn { flex: 0 0 auto; text-align: center; padding: 6px 9px; font-size: 12px; }
+    .top-right > .btn { padding: 5px 9px; font-size: 12px; white-space: nowrap; }
+    .map-container { margin: 12px auto 28px; padding: 0 10px; }
     .map-hero { padding: 12px 14px; margin-bottom: 16px; }
     .hero-stats { gap: 12px; }
     .unit-banner { padding: 13px 15px; }
     .unit-name { font-size: 16px; }
-    .stage-wrap { margin: 12px auto 44px; padding: 0 10px; }
+    .stage-wrap { margin: 12px auto 28px; padding: 0 10px; }
     .stage-card { padding: 16px 14px; }
     .duo-opt { padding: 12px; font-size: 14.5px; gap: 10px; }
     .complete-grid { gap: 8px; }
-    .layout { margin: 10px auto; padding: 0 10px 28px; gap: 12px; }
+    .layout { margin: 10px auto; padding: 0 10px 20px; gap: 12px; }
     .filter-bar { padding: 10px 12px; gap: 8px; }
     .filter-right { width: 100%; }
     .search-input { flex: 1; min-width: 140px; width: auto; }
@@ -1346,7 +1350,16 @@
     .history-item { flex-direction: column; align-items: stretch; gap: 8px; }
     .history-score { justify-content: space-between; text-align: left; }
     #historyModal .stat-grid { grid-template-columns: repeat(2, 1fr) !important; }
-    .powered-by { right: 10px; bottom: 8px; font-size: 10.5px; }
+    .powered-by {
+      position: static;
+      display: block;
+      text-align: center;
+      right: auto;
+      bottom: auto;
+      padding: 10px 12px 22px;
+      font-size: 11px;
+      opacity: 0.65;
+    }
   }
 </style>
 </head>

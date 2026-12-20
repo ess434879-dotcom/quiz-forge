@@ -111,3 +111,57 @@ Either a top-level JSON array `[ ...questionObjects ]` OR `{ "config": { ... }, 
 | `happy.png` | Correct | `mBounce` (0.65s x2 bounce) | Correct answer (combo < 2) |
 | `combo.png` | Streak / 3★ Clear / Returning Hero | `mFlex` (0.45s x1 pop) | Streak >= 2, returning map hero, 100% 3★ clear, wrong-book mastery |
 | `oops.png` | Wrong / Wrong-Book | `mWobble` (0.55s x2 wobble) | Wrong answer, wrong-book question, 0★ fail |
+
+## 4. Multi-Subject Hub Config (`hub.json`)
+
+Used by `scripts/build_hub.py` to generate a unified portal (`index.html`) + shared `assets/*.png` + `/<slug>/index.html` sub-sites with live cross-subject `localStorage` KPIs and `← 科目大厅` navigation.
+
+```json
+{
+  "title": "期末全科刷题大厅",
+  "badge": "2 科 · 120 题",
+  "heroTitle": "欢迎进入多科刷题大厅",
+  "heroSub": "多科同源独立存档，支持闯关地图、错题本、做题记录与手机竖屏适配。",
+  "backLabel": "← 科目大厅",
+  "footer": "期末全科刷题大厅 · powered by quiz-forge",
+  "courses": [
+    {
+      "slug": "networks",
+      "icon": "网",
+      "accent": "#d1242f",
+      "title": "计算机网络",
+      "desc": "单选 / 多选 / 判断 / 填空 / 简答全题型",
+      "tags": ["五类全题型", "含主观背诵卡"],
+      "sourceJson": "./sample_questions.json"
+    },
+    {
+      "slug": "existing-course",
+      "icon": "历",
+      "accent": "#0f766e",
+      "title": "已有单科站点",
+      "desc": "直接并入已生成的 quiz-forge HTML，保留原 localStorage 存档",
+      "tags": ["原存档无缝保留"],
+      "sourceHtml": "../existing-quiz/index.html"
+    },
+    {
+      "slug": "from-bundle",
+      "icon": "合",
+      "accent": "#2563eb",
+      "title": "从 iframe 合集拆分",
+      "desc": "自动抽离 srcdoc 并去重内联 base64 贴图为共享 PNG",
+      "tags": ["自动去重体积"],
+      "bundleHtml": "../merged-bundle.html",
+      "frameId": "frame-course-1",
+      "extraNote": "+ 20 主观"
+    }
+  ]
+}
+```
+
+### Course Entry Source Modes (pick one per course)
+
+| Mode | Required Fields | Behavior |
+| :--- | :--- | :--- |
+| Compile JSON | `sourceJson` (+ optional `config`) | Compiles via `resources/template.html` and auto-extracts `storageKey` & unique `total`. |
+| Merge HTML | `sourceHtml` | Reads standalone `index.html`, rewrites stickers to shared `assets/*.png`, injects `← 科目大厅` + mobile CSS polish, auto-detects `storageKey` & `total`. |
+| Split Bundle | `bundleHtml` + `frameId` | Unescapes `<iframe id="<frameId>" srcdoc="...">`, strips duplicate base64 stickers to shared `assets/*.png`, injects `← 科目大厅` + mobile CSS polish. |
