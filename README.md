@@ -6,6 +6,33 @@
 
 ---
 
+## 效果预览
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/01-map-hero.png" alt="多邻国风格闯关地图首页" /><br />
+      <sub><strong>闯关地图首页</strong>：分章节自动编排单元关卡、星级与 XP 统计</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/02-stage-gameplay.png" alt="闯关答题与表情包即时反馈" /><br />
+      <sub><strong>沉浸式闯关答题</strong>：透明抠图表情包动态反馈 + 原文出处提示</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/03-essay-flashcard.png" alt="主观背诵自评卡与疑虑表情" /><br />
+      <sub><strong>名解 / 简答 / 论述背诵卡</strong>：提纲草稿区 + 采分点高亮 + 一键自评入错题本</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/04-dark-history.png" alt="夜间模式与做题历史记录" /><br />
+      <sub><strong>夜间模式 & 做题记录</strong>：自动保存每次时间、用时与正确率</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## 核心特性
 
 1. **全题型通吃（五类题型全覆盖）**：
