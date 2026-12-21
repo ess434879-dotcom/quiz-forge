@@ -400,7 +400,9 @@ def main():
         print(f"[quiz-hub] Built sub-site: /{slug}/ ({sub_out.stat().st_size:,} bytes, {total} questions, key={storage_key})")
 
     hub_title = str(hub_cfg.get("title") or "全科刷题大厅")
-    hub_badge = str(hub_cfg.get("badge") or f"{len(portal_courses)} 科 · {total_questions_sum} 题")
+    hub_version = str(hub_cfg.get("version") or "").strip()
+    default_badge = f"{hub_version} · {len(portal_courses)} 科 · {total_questions_sum} 题" if hub_version else f"{len(portal_courses)} 科 · {total_questions_sum} 题"
+    hub_badge = str(hub_cfg.get("badge") or default_badge)
     hub_hero_title = str(hub_cfg.get("heroTitle") or f"欢迎进入{hub_title}")
     hub_hero_sub = str(
         hub_cfg.get("heroSub")
@@ -408,6 +410,11 @@ def main():
     )
     course_names = " / ".join(c["title"] for c in portal_courses)
     hub_footer = str(hub_cfg.get("footer") or f"{hub_title} · {course_names} · powered by quiz-forge")
+    hub_changelog = {
+        "version": hub_version,
+        "subtitle": str(hub_cfg.get("changelogSubtitle") or "新功能与体验升级"),
+        "items": [str(x) for x in (hub_cfg.get("changelogItems") or [])],
+    }
 
     portal_html = (
         hub_tmpl_text
@@ -418,6 +425,7 @@ def main():
         .replace("__HUB_ASSETS_PREFIX__", hub_assets_prefix)
         .replace("__HUB_FOOTER__", html.escape(hub_footer))
         .replace("__HUB_COURSES_PLACEHOLDER__", safe_json_embed(portal_courses))
+        .replace("__HUB_CHANGELOG_PLACEHOLDER__", safe_json_embed(hub_changelog))
     )
 
     for marker in (
@@ -428,6 +436,7 @@ def main():
         "__HUB_ASSETS_PREFIX__",
         "__HUB_FOOTER__",
         "__HUB_COURSES_PLACEHOLDER__",
+        "__HUB_CHANGELOG_PLACEHOLDER__",
     ):
         if marker in portal_html:
             print(f"ERROR: unreplaced placeholder in hub portal: {marker}", file=sys.stderr)

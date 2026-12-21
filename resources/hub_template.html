@@ -376,6 +376,74 @@
     color: var(--text-muted);
     opacity: 0.78;
   }
+  .footer-note.is-clickable,
+  .brand-badge.is-clickable {
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .brand-badge.is-clickable:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .footer-note.is-clickable:hover {
+    opacity: 1;
+    color: var(--primary);
+  }
+  .hub-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(3px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .hub-modal-backdrop.open { display: flex; }
+  .hub-modal-box {
+    width: 100%;
+    max-width: 560px;
+    max-height: 85vh;
+    overflow-y: auto;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow-lg);
+  }
+  .hub-cl-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+  .hub-cl-card ul { margin: 8px 0 0; padding-left: 18px; }
+  .hub-cl-card li { margin-bottom: 6px; }
+  .hub-cl-tag {
+    display: inline-block;
+    background: var(--primary-soft);
+    color: var(--primary);
+    border: 1px solid rgba(209, 36, 47, 0.25);
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .btn-primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .btn-primary:hover {
+    background: var(--primary);
+    color: #fff;
+    opacity: 0.92;
+  }
 
   @media (max-width: 820px) {
     .grid { grid-template-columns: 1fr; }
@@ -404,7 +472,7 @@
       <div class="brand">
         <span class="brand-dot"></span>
         <span class="brand-name">__HUB_TITLE__</span>
-        <span class="brand-badge">__HUB_BADGE__</span>
+        <span class="brand-badge" id="hubBadge">__HUB_BADGE__</span>
       </div>
       <button class="btn" id="themeBtn" onclick="toggleTheme()">夜间</button>
     </div>
@@ -446,11 +514,25 @@
 
     <section class="grid" id="courseGrid"></section>
 
-    <div class="footer-note">__HUB_FOOTER__</div>
+    <div class="footer-note" id="hubFooter">__HUB_FOOTER__</div>
   </main>
+
+  <div class="hub-modal-backdrop" id="hubChangelogModal" onclick="if(event.target===this)closeHubChangelog()">
+    <div class="hub-modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <strong style="font-size:17px;" id="hubClTitle">版本更新说明</strong>
+        <button class="btn" onclick="closeHubChangelog()">关闭</button>
+      </div>
+      <div id="hubClBody"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+        <button class="btn btn-primary" onclick="closeHubChangelog()">我知道了，开始刷题</button>
+      </div>
+    </div>
+  </div>
 
 <script>
 const COURSES = __HUB_COURSES_PLACEHOLDER__;
+const HUB_CHANGELOG = __HUB_CHANGELOG_PLACEHOLDER__;
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -550,6 +632,7 @@ function renderHub() {
 }
 
 const HUB_THEME_KEY = 'quiz_hub_theme_v1';
+const HUB_SEEN_KEY = 'quiz_hub_seen_version_v1';
 function applyTheme() {
   const t = localStorage.getItem(HUB_THEME_KEY) || 'light';
   document.documentElement.setAttribute('data-theme', t);
@@ -561,8 +644,53 @@ function toggleTheme() {
   applyTheme();
 }
 
+function openHubChangelog() {
+  if (!HUB_CHANGELOG || !Array.isArray(HUB_CHANGELOG.items) || !HUB_CHANGELOG.items.length) return;
+  const ver = HUB_CHANGELOG.version || 'V1.0';
+  const sub = HUB_CHANGELOG.subtitle || '更新说明';
+  document.getElementById('hubClTitle').textContent = `版本更新说明（${ver}）`;
+  document.getElementById('hubClBody').innerHTML = `
+    <div class="hub-cl-card">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="hub-cl-tag">${escapeHtml(ver)}（当前版本）</span>
+        <span style="font-size:12px;color:var(--text-muted);">${escapeHtml(sub)}</span>
+      </div>
+      <ul>${HUB_CHANGELOG.items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+    </div>
+  `;
+  document.getElementById('hubChangelogModal').classList.add('open');
+}
+
+function closeHubChangelog() {
+  document.getElementById('hubChangelogModal').classList.remove('open');
+  if (HUB_CHANGELOG && HUB_CHANGELOG.version) {
+    try { localStorage.setItem(HUB_SEEN_KEY, HUB_CHANGELOG.version); } catch (e) {}
+  }
+}
+
+function initHubChangelog() {
+  if (!HUB_CHANGELOG || !Array.isArray(HUB_CHANGELOG.items) || !HUB_CHANGELOG.items.length) return;
+  const badge = document.getElementById('hubBadge');
+  const foot = document.getElementById('hubFooter');
+  if (badge) {
+    badge.classList.add('is-clickable');
+    badge.title = '点击查看版本更新说明';
+    badge.addEventListener('click', openHubChangelog);
+  }
+  if (foot) {
+    foot.classList.add('is-clickable');
+    foot.title = '点击查看版本更新说明';
+    foot.addEventListener('click', openHubChangelog);
+  }
+  const seen = localStorage.getItem(HUB_SEEN_KEY) || '';
+  if (HUB_CHANGELOG.version && seen !== HUB_CHANGELOG.version) {
+    openHubChangelog();
+  }
+}
+
 applyTheme();
 renderHub();
+initHubChangelog();
 window.addEventListener('pageshow', renderHub);
 window.addEventListener('focus', renderHub);
 window.addEventListener('storage', renderHub);

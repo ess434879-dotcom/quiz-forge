@@ -3879,7 +3879,8 @@ window.addEventListener('pagehide', () => {
 
 setMode('map');
 window.addEventListener('DOMContentLoaded', () => {
-  if (state.seenVersion !== APP_VERSION) {
+  const hubSeen = localStorage.getItem('quiz_hub_seen_version_v1') || '';
+  if (state.seenVersion !== APP_VERSION && hubSeen !== APP_VERSION) {
     openChangelog();
   }
 });
