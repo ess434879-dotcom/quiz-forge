@@ -165,3 +165,25 @@ Used by `scripts/build_hub.py` to generate a unified portal (`index.html`) + sha
 | Compile JSON | `sourceJson` (+ optional `config`) | Compiles via `resources/template.html` and auto-extracts `storageKey` & unique `total`. |
 | Merge HTML | `sourceHtml` | Reads standalone `index.html`, rewrites stickers to shared `assets/*.png`, injects `← 科目大厅` + mobile CSS polish, auto-detects `storageKey` & `total`. |
 | Split Bundle | `bundleHtml` + `frameId` | Unescapes `<iframe id="<frameId>" srcdoc="...">`, strips duplicate base64 stickers to shared `assets/*.png`, injects `← 科目大厅` + mobile CSS polish. |
+
+## 5. Optional Multi-Device Cloud Sync (`sync_server.py` + `sync.js`)
+
+Set `"syncApi": "/api/sync"` in `hub.json` / `config.json` (or pass `--sync-api /api/sync` to `build_quiz.py` / `build_hub.py`) to enable the topbar **「☁ 云同步」** widget.
+
+### HTTP API (`scripts/sync_server.py`)
+
+| Endpoint | Method | Body / Response |
+| :--- | :--- | :--- |
+| `/api/sync/health` | `GET` | `{"ok": true, "service": "quiz-forge-sync", "version": "1.0"}` |
+| `/api/sync/create` | `POST` | Body `{ "courses": {...}, "meta": {...} }` → generates random `XXXX-XXXX-XXXX` code, stores SHA-256 hash in SQLite WAL DB, returns `{ "ok": true, "code", "revision", "updatedAt" }`. |
+| `/api/sync/pull` | `POST` | Body `{ "code": "XXXX-XXXX-XXXX" }` → verifies vault exists (`404` on unknown code), returns `{ "ok": true, "revision", "updatedAt", "courses", "meta" }`. |
+| `/api/sync/push` | `POST` | Body `{ "code", "courses", "meta", "mode": "merge" \| "overwrite" }` → runs field-level smart merge (or explicit overwrite) inside SQLite transaction and returns canonical merged state. |
+
+### Smart Merge Rules (`mode: "merge"`)
+- `levels`: per-level `cleared = OR`, `stars = max`, `bestRate = max`.
+- `answers`: per-question Last-Write-Wins via client diff timestamps (ties prefer `correct: true`).
+- `wrongs` & `favs`: LWW-Element-Set so removing mastered questions or unfavoriting propagates cleanly across devices.
+- `history`: deduplicated union sorted by `timestamp` descending (up to 120 records).
+- `xp` & `bestStreak`: `max(cloud, local)`.
+- Extra course-specific objects (e.g. subjective self-test `recall`): preserved via shallow key merge.
+- Per-device `theme` and `sound` preferences remain independent on each device during normal merges.

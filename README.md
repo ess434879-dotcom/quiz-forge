@@ -53,7 +53,8 @@
    - **本轮总结**：分题型、分章节正确率诊断，支持一键复制格式化错题报告发给 AI 复盘。
 6. **手机竖屏深度适配**：针对 `≤640px` 小屏优化了顶栏空间占用——模式标签栏采用单行横向平滑滚动、品牌标题自动截断不折行、底部角标改为静态居中排布，彻底杜绝遮挡答题卡按钮或横向溢出。
 7. **多科合集大厅（Multi-Subject Hub）**：自带 `scripts/build_hub.py` 与 `resources/hub_template.html`，可将多门课程的 JSON 题库、独立 `quiz-forge` HTML 或 `<iframe srcdoc>` 合集一键打包成带统一门户（跨科汇总已刷题数 / 错题数 / 总 XP / 做题记录）、共享去重表情包资源及 `← 科目大厅` 导航的静态多科网站。
-8. **一键提取与自定义扩展**：
+8. **可选多端云同步（Multi-Device Cloud Sync）**：自带零第三方依赖的 `scripts/sync_server.py`（Python 标准库 + SQLite WAL）与 `resources/sync.js`——构建时传入 `--sync-api /api/sync` 即可启用「☁ 云同步」，免注册一键生成随机 12 位专属同步码（支持复制一键绑定链接），在电脑、平板、手机间自动按字段智能合并星级、错题本（含移出同步）、收藏与做题记录；纯静态构建默认零侵入隐藏。
+9. **一键提取与自定义扩展**：
    - 自带 Word 红色字答案 / 高亮标注自动提取脚本（`.doc` / `.docx` / `.pdf`）；
    - 自带白底图片批量抠图脚本，可将 6 张表情包换成任意你喜欢的形象。
 
@@ -95,6 +96,11 @@ python scripts/build_quiz.py examples/sample_questions.json --out-dir ./dist --t
 
 # 2. 用自带双科示例生成多科刷题大厅（门户 + 共享贴图 + 子科路由）
 python scripts/build_hub.py examples/sample_hub.json --out-dir ./dist-hub --serve 8766
+
+# 3. （可选）启用多端云同步：构建时传入 --sync-api 并启动零依赖同步服务
+python scripts/build_hub.py examples/sample_hub.json --out-dir ./dist-hub --sync-api /api/sync
+python scripts/sync_server.py --host 127.0.0.1 --port 8787 --db ./quiz_sync.db
+# 配合 Nginx 添加 location /api/sync/ { proxy_pass http://127.0.0.1:8787/api/sync/; } 即可同源使用
 ```
 
 提取带红字答案标注的 `.doc` / `.docx` 或 `.pdf` 文本：
@@ -142,11 +148,13 @@ dist-hub/
 - `references/schema.md`：标准题库 JSON、`config.json` 与多科大厅 `hub.json` 配置说明
 - `resources/template.html`：通用响应式单科前端模板（含手机竖屏布局优化）
 - `resources/hub_template.html`：多科刷题大厅门户模板
+- `resources/sync.js`：可选多端云同步前端组件（随机同步码 + 一键绑定链接 + 自动防抖同步）
 - `resources/assets/*.png`：内置 6 张透明抠图表情包素材
 - `scripts/extract_doc.py`：`.doc` / `.docx` / `.pdf` / `.txt` 文本与红字标注提取工具
 - `scripts/cutout_sticker.py`：透明 PNG 表情包批处理抠图工具
 - `scripts/build_quiz.py`：单科题库验证、去重、分关与构建脚本
 - `scripts/build_hub.py`：多科合集门户打包脚本（支持 JSON、独立 HTML 与 `iframe srcdoc` 合集）
+- `scripts/sync_server.py`：零依赖 Python + SQLite 多端云同步后端（SHA-256 哈希存码 + 字段级 LWW 合并）
 - `examples/sample_questions.json` / `examples/sample_os_questions.json` / `examples/sample_hub.json`：单科与多科大厅示例
 
 ## License

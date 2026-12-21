@@ -19,6 +19,7 @@ import sys
 
 SKILL_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_TEMPLATE = SKILL_ROOT / "resources" / "template.html"
+DEFAULT_SYNC_JS = SKILL_ROOT / "resources" / "sync.js"
 DEFAULT_ASSETS_DIR = SKILL_ROOT / "resources" / "assets"
 REQUIRED_STICKERS = ["idle.png", "think.png", "doubt.png", "happy.png", "combo.png", "oops.png"]
 
@@ -197,6 +198,7 @@ def main():
     parser.add_argument("--level-size", type=int, default=10, help="Target questions per Duolingo level (default: 10)")
     parser.add_argument("--assets-dir", help="Custom directory containing PNG stickers (idle,think,doubt,happy,combo,oops)")
     parser.add_argument("--template", help="Custom HTML template path")
+    parser.add_argument("--sync-api", help="Optional cloud sync API prefix (e.g. /api/sync) to enable multi-device sync")
     parser.add_argument("--serve", type=int, metavar="PORT", help="Optional HTTP port to start serving after build")
     args = parser.parse_args()
 
@@ -205,7 +207,7 @@ def main():
         print(f"ERROR: input JSON not found: {in_path}", file=sys.stderr)
         sys.exit(1)
 
-    raw_payload = json.loads(in_path.read_text(encoding="utf-8"))
+    raw_payload = json.loads(in_path.read_text(encoding="utf-8-sig"))
     embedded_cfg = {}
     if isinstance(raw_payload, dict) and "questions" in raw_payload:
         embedded_cfg = dict(raw_payload.get("config") or {})
@@ -218,7 +220,7 @@ def main():
 
     ext_cfg = {}
     if args.config:
-        ext_cfg = json.loads(pathlib.Path(args.config).resolve().read_text(encoding="utf-8"))
+        ext_cfg = json.loads(pathlib.Path(args.config).resolve().read_text(encoding="utf-8-sig"))
 
     questions, errors = normalize_questions(raw_questions)
     if errors:
@@ -280,6 +282,15 @@ def main():
             print(f"ERROR: unreplaced placeholder remaining: {marker}", file=sys.stderr)
             sys.exit(1)
 
+    sync_api = str(args.sync_api or cfg.get("syncApi") or "").strip().rstrip("/")
+    if sync_api:
+        sync_cfg = {"apiBase": sync_api, "keys": [storage_key], "hubUrl": "./"}
+        snippet = (
+            f'\n<script>window.QUIZ_SYNC_CONFIG = {safe_json_embed(sync_cfg)};</script>\n'
+            f'<script src="assets/sync.js"></script>\n'
+        )
+        out_html = out_html.replace("</body>", snippet + "</body>", 1) if "</body>" in out_html else (out_html + snippet)
+
     out_dir = pathlib.Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     out_index = out_dir / "index.html"
@@ -288,6 +299,8 @@ def main():
     src_assets = pathlib.Path(args.assets_dir).resolve() if args.assets_dir else DEFAULT_ASSETS_DIR
     dest_assets = out_dir / "assets"
     dest_assets.mkdir(parents=True, exist_ok=True)
+    if sync_api and DEFAULT_SYNC_JS.exists():
+        shutil.copy2(DEFAULT_SYNC_JS, dest_assets / "sync.js")
     for fname in REQUIRED_STICKERS:
         src_file = src_assets / fname
         if src_file.exists():

@@ -17,11 +17,13 @@ Build a polished, single-directory interactive objective-question quiz web app f
 
 - Template frontend: [resources/template.html](./resources/template.html) (mobile-portrait responsive: horizontal-scroll mode tabs, compact header, static non-occluding footer)
 - Multi-subject portal template: [resources/hub_template.html](./resources/hub_template.html)
+- Optional multi-device cloud sync widget: [resources/sync.js](./resources/sync.js) (inactive unless `--sync-api` / `syncApi` is set)
 - Default 6 transparent PNG meme stickers: [resources/assets/](./resources/assets) (`idle.png`, `think.png`, `doubt.png`, `happy.png`, `combo.png`, `oops.png`)
 - Document extractor (`.doc` / `.docx` / `.pdf` / `.txt` / `.md`): [scripts/extract_doc.py](./scripts/extract_doc.py)
 - Custom sticker cutout tool: [scripts/cutout_sticker.py](./scripts/cutout_sticker.py)
 - Single-course quiz compiler & local server: [scripts/build_quiz.py](./scripts/build_quiz.py)
 - Multi-subject portal hub builder: [scripts/build_hub.py](./scripts/build_hub.py)
+- Zero-dependency Python + SQLite cloud sync backend: [scripts/sync_server.py](./scripts/sync_server.py)
 - JSON schema & hub config options: [references/schema.md](./references/schema.md)
 
 ---
@@ -95,7 +97,17 @@ Each course entry in `hub.json` can point to:
 
 Use `--absolute-paths` if deploying strictly at a domain root (`/`, `/assets/`), or keep the default relative paths (`../`, `../assets/`) so the hub works on both root servers and GitHub Pages subpaths.
 
-### Step 7: Validate & Verify
+### Step 7: (Optional) Enable Multi-Device Cloud Sync
+
+When deploying on a server you control (e.g. Nginx + Lighthouse/VPS), pass `--sync-api /api/sync` to `build_quiz.py` or `build_hub.py` (or set `"syncApi": "/api/sync"` in `hub.json` / `config.json`) to bundle `assets/sync.js`, then run the zero-dependency Python + SQLite backend:
+
+```bash
+python3 "<SKILL_DIR>/scripts/sync_server.py" --host 127.0.0.1 --port 8787 --db /var/lib/quiz-sync/sync.db
+```
+
+Proxy `location /api/sync/ { proxy_pass http://127.0.0.1:8787/api/sync/; }` in Nginx. Users click **「☁ 云同步」** to generate a random 12-char sync code (`XXXX-XXXX-XXXX`, stored SHA-256 hashed) or copy a one-click bind link (`?sync=...`); progress across devices merges automatically at field granularity (max level stars, LWW wrong-book & favorites removals, deduplicated attempt history, and lossless custom fields). Pure static builds without `--sync-api` omit `sync.js` entirely.
+
+### Step 8: Validate & Verify
 
 Before delivering to the user:
 1. Confirm `build_quiz.py` (or `build_hub.py`) exited cleanly with 0 validation errors and generated `<out-dir>/index.html` + all 6 `<out-dir>/assets/*.png` files (and `<out-dir>/<slug>/index.html` for hubs).

@@ -25,6 +25,7 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 SKILL_ROOT = SCRIPT_DIR.parent
 DEFAULT_HUB_TEMPLATE = SKILL_ROOT / "resources" / "hub_template.html"
 DEFAULT_QUIZ_TEMPLATE = SKILL_ROOT / "resources" / "template.html"
+DEFAULT_SYNC_JS = SKILL_ROOT / "resources" / "sync.js"
 DEFAULT_ASSETS_DIR = SKILL_ROOT / "resources" / "assets"
 REQUIRED_STICKERS = ["idle.png", "think.png", "doubt.png", "happy.png", "combo.png", "oops.png"]
 DEFAULT_ACCENTS = ["#d1242f", "#0f766e", "#2563eb", "#d97706", "#7c3aed", "#0284c7", "#db2777", "#16a34a"]
@@ -94,7 +95,7 @@ def resolve_path(base_dir: pathlib.Path, raw_path: str) -> pathlib.Path:
 
 
 def compile_json_course(json_path: pathlib.Path, course_entry: dict, quiz_template_text: str):
-    raw_payload = json.loads(json_path.read_text(encoding="utf-8"))
+    raw_payload = json.loads(json_path.read_text(encoding="utf-8-sig"))
     embedded_cfg = {}
     if isinstance(raw_payload, dict) and "questions" in raw_payload:
         embedded_cfg = dict(raw_payload.get("config") or {})
@@ -236,6 +237,24 @@ def inject_hub_back_button(doc: str, back_href: str, back_label: str) -> str:
     return doc[:m.start()] + replacement + doc[m.end():]
 
 
+def inject_sync_widget(doc: str, api_base: str, keys: list, assets_prefix: str, hub_url: str) -> str:
+    """Inject optional cloud sync config & shared sync.js before </body>."""
+    if not api_base or 'window.QUIZ_SYNC_CONFIG' in doc:
+        return doc
+    sync_cfg = {
+        "apiBase": api_base,
+        "keys": keys,
+        "hubUrl": hub_url,
+    }
+    snippet = (
+        f'\n<script>window.QUIZ_SYNC_CONFIG = {safe_json_embed(sync_cfg)};</script>\n'
+        f'<script src="{html.escape(assets_prefix, quote=True)}sync.js"></script>\n'
+    )
+    if "</body>" in doc:
+        return doc.replace("</body>", snippet + "</body>", 1)
+    return doc + snippet
+
+
 def check_js_syntax(html_text: str, label: str, has_node: bool):
     if not has_node:
         return
@@ -261,6 +280,7 @@ def main():
     parser.add_argument("--assets-dir", help="Optional custom directory containing the 6 PNG stickers")
     parser.add_argument("--template", help="Optional custom hub HTML template path")
     parser.add_argument("--quiz-template", help="Optional custom single-course quiz HTML template path")
+    parser.add_argument("--sync-api", help="Optional cloud sync API prefix (e.g. /api/sync) to enable multi-device sync")
     parser.add_argument("--absolute-paths", action="store_true", help="Use root-absolute /assets/ and / paths instead of portable relative paths")
     parser.add_argument("--no-js-check", action="store_true", help="Skip node --check validation on generated inline scripts")
     parser.add_argument("--serve", type=int, metavar="PORT", help="Optional HTTP port to start serving after build")
@@ -271,7 +291,7 @@ def main():
         print(f"ERROR: hub config not found: {cfg_path}", file=sys.stderr)
         sys.exit(1)
 
-    hub_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    hub_cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
     raw_courses = hub_cfg.get("courses") or []
     if not isinstance(raw_courses, list) or not raw_courses:
         print("ERROR: hub config must define a non-empty 'courses' array.", file=sys.stderr)
@@ -304,10 +324,15 @@ def main():
     subsite_assets_prefix = "/assets/" if args.absolute_paths else "../assets/"
     back_href = "/" if args.absolute_paths else "../"
     back_label = hub_cfg.get("backLabel") or "← 科目大厅"
+    sync_api = str(args.sync_api or hub_cfg.get("syncApi") or "").strip().rstrip("/")
     has_node = (not args.no_js_check) and (shutil.which("node") is not None)
+
+    if sync_api and DEFAULT_SYNC_JS.exists():
+        shutil.copy2(DEFAULT_SYNC_JS, dest_assets / "sync.js")
 
     seen_slugs = set()
     portal_courses = []
+    built_subsites = []
     total_questions_sum = 0
 
     for idx, entry in enumerate(raw_courses):
@@ -343,11 +368,6 @@ def main():
 
         doc = replace_stickers_with_shared_assets(raw_doc, subsite_assets_prefix)
         doc = inject_hub_back_button(doc, back_href, back_label)
-        check_js_syntax(doc, f"course:{slug}", has_node)
-
-        sub_out = out_dir / slug / "index.html"
-        sub_out.parent.mkdir(parents=True, exist_ok=True)
-        sub_out.write_text(doc, encoding="utf-8")
 
         storage_key = entry.get("storageKey") or detected_key or f"quiz_forge_{slug}_v1"
         total = int(entry["total"]) if entry.get("total") is not None else int(detected_total or 0)
@@ -367,6 +387,16 @@ def main():
             "total": total,
             "extraNote": str(entry.get("extraNote") or ""),
         })
+        built_subsites.append((slug, doc, total, storage_key))
+
+    all_sync_keys = [c["storageKey"] for c in portal_courses]
+    for slug, doc, total, storage_key in built_subsites:
+        if sync_api:
+            doc = inject_sync_widget(doc, sync_api, all_sync_keys, subsite_assets_prefix, back_href)
+        check_js_syntax(doc, f"course:{slug}", has_node)
+        sub_out = out_dir / slug / "index.html"
+        sub_out.parent.mkdir(parents=True, exist_ok=True)
+        sub_out.write_text(doc, encoding="utf-8")
         print(f"[quiz-hub] Built sub-site: /{slug}/ ({sub_out.stat().st_size:,} bytes, {total} questions, key={storage_key})")
 
     hub_title = str(hub_cfg.get("title") or "全科刷题大厅")
@@ -403,12 +433,18 @@ def main():
             print(f"ERROR: unreplaced placeholder in hub portal: {marker}", file=sys.stderr)
             sys.exit(1)
 
+    if sync_api:
+        portal_hub_url = "/" if args.absolute_paths else "./"
+        portal_html = inject_sync_widget(portal_html, sync_api, all_sync_keys, hub_assets_prefix, portal_hub_url)
+
     check_js_syntax(portal_html, "hub:index", has_node)
     portal_out = out_dir / "index.html"
     portal_out.write_text(portal_html, encoding="utf-8")
 
     print(f"[quiz-hub] Built portal: {portal_out} ({portal_out.stat().st_size:,} bytes)")
     print(f"[quiz-hub] Shared assets: {dest_assets} ({len(list(dest_assets.glob('*.png')))} PNGs)")
+    if sync_api:
+        print(f"[quiz-hub] Cloud sync enabled: apiBase={sync_api}, keys={len(all_sync_keys)}")
     if has_node:
         print("[quiz-hub] Inline JS syntax verified with node --check")
 
