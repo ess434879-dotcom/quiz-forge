@@ -409,6 +409,32 @@
     z-index: 4;
     pointer-events: none;
   }
+  .start-bubble.is-resume {
+    color: var(--amber);
+    border-color: rgba(217, 119, 6, 0.5);
+  }
+  .resume-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 11px 14px;
+    border-radius: 13px;
+    background: var(--amber-soft);
+    border: 1.5px solid rgba(217, 119, 6, 0.35);
+    font-size: 13px;
+  }
+  .resume-strip-text {
+    font-weight: 700;
+    color: var(--text);
+  }
+  .resume-strip-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
   .start-bubble::after {
     content: "";
     position: absolute;
@@ -1727,6 +1753,24 @@ function shuffleArray(arr) {
   return a;
 }
 
+function defaultResumeState() {
+  return { stages: {}, stageClearedAt: {}, lastStageLevelId: '', exam: null, wrong: null, positions: {}, updatedAt: 0 };
+}
+
+function ensureResume(r) {
+  const base = defaultResumeState();
+  if (!r || typeof r !== 'object') return base;
+  return {
+    stages: (r.stages && typeof r.stages === 'object') ? r.stages : {},
+    stageClearedAt: (r.stageClearedAt && typeof r.stageClearedAt === 'object') ? r.stageClearedAt : {},
+    lastStageLevelId: typeof r.lastStageLevelId === 'string' ? r.lastStageLevelId : '',
+    exam: (r.exam && typeof r.exam === 'object') ? r.exam : null,
+    wrong: (r.wrong && typeof r.wrong === 'object') ? r.wrong : null,
+    positions: (r.positions && typeof r.positions === 'object') ? r.positions : {},
+    updatedAt: Number(r.updatedAt || 0)
+  };
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -1743,11 +1787,12 @@ function loadState() {
         xp: parsed.xp || 0,
         bestStreak: parsed.bestStreak || 0,
         seenVersion: parsed.seenVersion || '',
-        history: Array.isArray(parsed.history) ? parsed.history : []
+        history: Array.isArray(parsed.history) ? parsed.history : [],
+        resume: ensureResume(parsed.resume)
       };
     }
   } catch (e) {}
-  return { answers: {}, wrongs: new Set(), favs: new Set(), theme: 'light', sound: true, memeMode: true, levels: {}, xp: 0, bestStreak: 0, seenVersion: '', history: [] };
+  return { answers: {}, wrongs: new Set(), favs: new Set(), theme: 'light', sound: true, memeMode: true, levels: {}, xp: 0, bestStreak: 0, seenVersion: '', history: [], resume: defaultResumeState() };
 }
 
 function saveState() {
@@ -1762,8 +1807,114 @@ function saveState() {
     xp: state.xp,
     bestStreak: state.bestStreak,
     seenVersion: state.seenVersion,
-    history: state.history
+    history: state.history,
+    resume: state.resume || defaultResumeState()
   }));
+}
+
+function saveStageCheckpoint() {
+  if (!activeStage || activeStage.finished || !activeStage.level) return;
+  const answeredCnt = Object.keys(activeStage.answers || {}).length;
+  if (answeredCnt === 0 && activeStage.idx === 0) return;
+  state.resume = ensureResume(state.resume);
+  const ts = Date.now();
+  state.resume.stages[activeStage.level.id] = {
+    levelId: activeStage.level.id,
+    idx: activeStage.idx,
+    answers: Object.assign({}, activeStage.answers),
+    combo: activeStage.combo || 0,
+    maxCombo: activeStage.maxCombo || 0,
+    xpGained: activeStage.xpGained || 0,
+    startedAt: activeStage.startedAt || ts,
+    updatedAt: ts
+  };
+  state.resume.lastStageLevelId = activeStage.level.id;
+  state.resume.updatedAt = ts;
+  saveState();
+}
+
+function clearStageCheckpoint(levelId, markCleared) {
+  state.resume = ensureResume(state.resume);
+  if (state.resume.stages[levelId]) delete state.resume.stages[levelId];
+  if (markCleared) state.resume.stageClearedAt[levelId] = Date.now();
+  if (state.resume.lastStageLevelId === levelId) {
+    const rest = Object.values(state.resume.stages).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    state.resume.lastStageLevelId = rest.length ? rest[0].levelId : '';
+  }
+  state.resume.updatedAt = Date.now();
+}
+
+function saveExamCheckpoint() {
+  if (examOrder.length === 0) return;
+  state.resume = ensureResume(state.resume);
+  const ts = Date.now();
+  state.resume.exam = {
+    order: examOrder.slice(),
+    answers: Object.assign({}, examAnswers),
+    submitted: Boolean(examSubmitted),
+    startedAt: examStartedAt || ts,
+    idx: currentIdx,
+    typeFilter,
+    dedup,
+    updatedAt: ts
+  };
+  state.resume.updatedAt = ts;
+  saveState();
+}
+
+function clearExamCheckpoint() {
+  state.resume = ensureResume(state.resume);
+  state.resume.exam = null;
+  state.resume.updatedAt = Date.now();
+}
+
+function saveWrongCheckpoint() {
+  if (wrongOrder.length === 0) return;
+  state.resume = ensureResume(state.resume);
+  const ts = Date.now();
+  state.resume.wrong = {
+    order: wrongOrder.slice(),
+    answers: Object.assign({}, wrongAnswers),
+    startedAt: wrongStartedAt || ts,
+    idx: currentIdx,
+    updatedAt: ts
+  };
+  state.resume.updatedAt = ts;
+  saveState();
+}
+
+function clearWrongCheckpoint() {
+  state.resume = ensureResume(state.resume);
+  state.resume.wrong = null;
+  state.resume.updatedAt = Date.now();
+}
+
+function savePositionCheckpoint(m, qid) {
+  if (!['practice', 'recite', 'fav'].includes(m) || qid === undefined || qid === null) return;
+  state.resume = ensureResume(state.resume);
+  if (state.resume.positions[m] === qid) return;
+  state.resume.positions[m] = qid;
+  state.resume.updatedAt = Date.now();
+  saveState();
+}
+
+function exitStage() {
+  saveStageCheckpoint();
+  setMode('map');
+}
+
+function restartCurrentStage() {
+  if (!activeStage) return;
+  if (!confirm('确定放弃本关当前进度，从第 1 题重新开始吗？')) return;
+  startLevel(activeStage.level.id, true);
+}
+
+function discardStageResume(levelId) {
+  if (!confirm('确定放弃该关的断点进度吗？（已答题目在总进度与错题本中仍会保留）')) return;
+  clearStageCheckpoint(levelId, true);
+  if (activeStage && activeStage.level.id === levelId) activeStage = null;
+  saveState();
+  renderMap();
 }
 
 function applyTheme() {
@@ -2014,6 +2165,9 @@ function updateHeaderCounts() {
 }
 
 function setMode(m) {
+  if (mode === 'stage' && m !== 'stage' && activeStage && !activeStage.finished) {
+    saveStageCheckpoint();
+  }
   mode = m;
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m || (m === 'stage' && b.dataset.mode === 'map')));
   const mapView = document.getElementById('mapView');
@@ -2034,31 +2188,97 @@ function setMode(m) {
     return;
   }
 
+  state.resume = ensureResume(state.resume);
   const pBanner = document.getElementById('practiceBanner');
   const banner = document.getElementById('examBanner');
   const wBanner = document.getElementById('wrongBanner');
   pBanner.style.display = (m === 'practice') ? 'flex' : 'none';
+
+  let restoreIdx = null;
+  let restoreKeepId = null;
+
   if (m === 'exam') {
     banner.style.display = 'flex';
-    if (examOrder.length === 0) {
+    const savedExam = state.resume.exam;
+    if (examOrder.length === 0 && savedExam && Array.isArray(savedExam.order) && savedExam.order.length > 0 && !savedExam.submitted) {
+      if (savedExam.typeFilter && savedExam.typeFilter !== typeFilter) {
+        typeFilter = savedExam.typeFilter;
+        document.querySelectorAll('[data-type]').forEach(b => b.classList.toggle('active', b.dataset.type === typeFilter));
+      }
+      if (typeof savedExam.dedup === 'boolean' && savedExam.dedup !== dedup) {
+        dedup = savedExam.dedup;
+        const dc = document.getElementById('dedupCheck');
+        if (dc) dc.checked = dedup;
+      }
+      examOrder = savedExam.order.slice();
+      examAnswers = Object.assign({}, savedExam.answers || {});
+      examSubmitted = Boolean(savedExam.submitted);
+      examStartedAt = savedExam.startedAt || Date.now();
+      restoreIdx = Number(savedExam.idx || 0);
+      const ansCnt = Object.keys(examAnswers).filter(k => hasNonEmptyExamAns(examAnswers[k])).length;
+      document.getElementById('submitExamBtn').style.display = examSubmitted ? 'none' : 'inline-flex';
+      document.getElementById('examBannerText').textContent =
+        ansCnt > 0
+          ? `随机测验 · 已自动续接上次进度（已答 ${ansCnt} / ${examOrder.length} 题），可继续作答或交卷`
+          : '随机测验 · 全部作答后点击「交卷判分」查看得分与错题';
+    } else if (examOrder.length === 0) {
       examAnswers = {};
       examSubmitted = false;
       examStartedAt = Date.now();
+      document.getElementById('submitExamBtn').style.display = 'inline-flex';
+      document.getElementById('examBannerText').textContent = '随机测验 · 全部作答后点击「交卷判分」查看得分与错题';
+    } else if (savedExam && !examSubmitted && typeof savedExam.idx === 'number') {
+      restoreIdx = savedExam.idx;
     }
   } else {
     banner.style.display = 'none';
   }
+
   if (m === 'wrong') {
     wBanner.style.display = 'flex';
-    wrongOrder = shuffleArray(Array.from(state.wrongs));
-    wrongAnswers = {};
-    wrongStartedAt = Date.now();
-    multiStaged = {};
+    const savedWrong = state.resume.wrong;
+    const validWrongOrder = (savedWrong && Array.isArray(savedWrong.order))
+      ? savedWrong.order.filter(id => state.wrongs.has(id))
+      : [];
+    const validWrongAns = {};
+    if (savedWrong && savedWrong.answers && typeof savedWrong.answers === 'object') {
+      for (const [k, v] of Object.entries(savedWrong.answers)) {
+        if (state.wrongs.has(Number(k))) validWrongAns[k] = v;
+      }
+    }
+    const answeredInSaved = Object.keys(validWrongAns).length;
+    if (validWrongOrder.length > 0 && answeredInSaved > 0 && answeredInSaved < state.wrongs.size) {
+      wrongOrder = validWrongOrder;
+      wrongAnswers = validWrongAns;
+      wrongStartedAt = savedWrong.startedAt || Date.now();
+      multiStaged = {};
+      restoreIdx = Number(savedWrong.idx || 0);
+    } else {
+      wrongOrder = shuffleArray(Array.from(state.wrongs));
+      wrongAnswers = {};
+      wrongStartedAt = Date.now();
+      multiStaged = {};
+    }
   } else {
     wBanner.style.display = 'none';
   }
-  currentIdx = 0;
-  refreshList();
+
+  if (['practice', 'recite', 'fav'].includes(m)) {
+    const savedId = state.resume.positions[m];
+    if (savedId !== undefined && savedId !== null) restoreKeepId = savedId;
+  }
+
+  currentIdx = restoreIdx !== null ? Math.max(0, restoreIdx) : 0;
+  refreshList(restoreKeepId);
+  if (m === 'practice' && restoreKeepId === null && currentList.length > 0) {
+    const firstUnanswered = currentList.findIndex(q => !state.answers[q.id]);
+    if (firstUnanswered > 0) {
+      currentIdx = firstUnanswered;
+      renderStats();
+      renderSheet();
+      renderQuestion();
+    }
+  }
 }
 
 /* ================= MAP RENDERING ================= */
@@ -2070,10 +2290,56 @@ function calcStars(rate) {
 }
 
 function renderMap() {
+  state.resume = ensureResume(state.resume);
   const totalStars = CURRICULUM.allLevels.reduce((acc, l) => acc + (state.levels[l.id]?.stars || 0), 0);
   const maxStars = CURRICULUM.allLevels.length * 3;
   const clearedLevels = CURRICULUM.allLevels.filter(l => (state.levels[l.id]?.stars || 0) > 0).length;
   const nextLvl = CURRICULUM.allLevels.find(l => (state.levels[l.id]?.stars || 0) === 0) || CURRICULUM.allLevels[0];
+
+  const resumeStages = state.resume.stages || {};
+  const resumeList = Object.values(resumeStages)
+    .filter(s => s && s.levelId && (Object.keys(s.answers || {}).length > 0 || s.idx > 0))
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const latestStageResume = resumeList.find(s => CURRICULUM.allLevels.some(l => l.id === s.levelId)) || null;
+
+  let resumeStripHtml = '';
+  if (latestStageResume) {
+    const rLvl = CURRICULUM.allLevels.find(l => l.id === latestStageResume.levelId);
+    const doneCnt = Object.keys(latestStageResume.answers || {}).length;
+    resumeStripHtml = `
+      <div class="resume-strip">
+        <div class="resume-strip-text">⏸ 上次闯关答到一半：第 ${rLvl.globalNo} 关（${escapeHtml(rLvl.subTitle)} · 已答 ${doneCnt}/${rLvl.questionIds.length} 题）</div>
+        <div class="resume-strip-actions">
+          <button class="duo-btn" style="padding:7px 14px;font-size:13px;" onclick="startLevel('${rLvl.id}')">▶ 继续接着答</button>
+          <button class="btn" style="padding:6px 10px;font-size:12px;" onclick="discardStageResume('${rLvl.id}')">放弃重来</button>
+        </div>
+      </div>
+    `;
+  } else if (state.resume.exam && !state.resume.exam.submitted && Array.isArray(state.resume.exam.order) && state.resume.exam.order.length > 0) {
+    const eAns = Object.keys(state.resume.exam.answers || {}).filter(k => hasNonEmptyExamAns(state.resume.exam.answers[k])).length;
+    if (eAns > 0) {
+      resumeStripHtml = `
+        <div class="resume-strip">
+          <div class="resume-strip-text">⏸ 上次「随机测验」尚未交卷（已答 ${eAns}/${state.resume.exam.order.length} 题）</div>
+          <div class="resume-strip-actions">
+            <button class="duo-btn" style="padding:7px 14px;font-size:13px;" onclick="setMode('exam')">▶ 继续答卷</button>
+          </div>
+        </div>
+      `;
+    }
+  } else if (state.resume.wrong && Array.isArray(state.resume.wrong.order)) {
+    const wDone = Object.keys(state.resume.wrong.answers || {}).filter(k => state.wrongs.has(Number(k))).length;
+    if (wDone > 0 && wDone < state.wrongs.size) {
+      resumeStripHtml = `
+        <div class="resume-strip">
+          <div class="resume-strip-text">⏸ 上次「错题本重刷」未完成（已刷 ${wDone}/${state.wrongs.size} 题）</div>
+          <div class="resume-strip-actions">
+            <button class="duo-btn" style="padding:7px 14px;font-size:13px;" onclick="setMode('wrong')">▶ 继续重刷</button>
+          </div>
+        </div>
+      `;
+    }
+  }
 
   const unitsHtml = CURRICULUM.units.map(unit => {
     const unitStars = unit.levels.reduce((acc, l) => acc + (state.levels[l.id]?.stars || 0), 0);
@@ -2084,6 +2350,9 @@ function renderMap() {
       const stars = rec?.stars || 0;
       const isCleared = stars > 0;
       const isRec = lvl.id === nextLvl.id;
+      const pausedRec = resumeStages[lvl.id];
+      const pausedDone = pausedRec ? Object.keys(pausedRec.answers || {}).length : 0;
+      const hasPaused = Boolean(pausedRec && (pausedDone > 0 || pausedRec.idx > 0));
       // S-curve horizontal offset: 0, +48, +64, +32, -32, -64...
       const offsets = [0, 48, 66, 36, -24, -62, -40, 18];
       const dx = offsets[idx % offsets.length];
@@ -2092,10 +2361,13 @@ function renderMap() {
         : `background:${unit.color};box-shadow:0 6px 0 ${unit.dark};color:${unit.color};`;
       const numColor = isCleared ? '#fff' : '#fff';
       const starRow = [1, 2, 3].map(n => `<span class="${n <= stars ? 'lit' : ''}">★</span>`).join('');
+      const bubbleHtml = hasPaused
+        ? `<div class="start-bubble is-resume">继续 ${pausedDone}/${lvl.questionIds.length}</div>`
+        : (isRec ? `<div class="start-bubble">开始闯关!</div>` : '');
       return `
         <div class="node-wrap" style="transform:translateX(${dx}px);">
-          ${isRec ? `<div class="start-bubble">开始闯关!</div>` : ''}
-          <button class="node-btn ${isCleared ? 'is-cleared' : ''} ${isRec ? 'is-recommended' : ''}"
+          ${bubbleHtml}
+          <button class="node-btn ${isCleared ? 'is-cleared' : ''} ${(isRec || hasPaused) ? 'is-recommended' : ''}"
             style="${btnStyle}"
             onclick="startLevel('${lvl.id}')"
             title="${escapeHtml(lvl.subTitle)} · ${lvl.questionIds.length}题">
@@ -2128,9 +2400,17 @@ function renderMap() {
     ? pickLine('heroNew', 0)
     : `${pickLine('heroReturn', clearedLevels)}（已通关 ${clearedLevels} 关 · ${state.xp} XP）`;
 
+  const ctaLvl = latestStageResume
+    ? (CURRICULUM.allLevels.find(l => l.id === latestStageResume.levelId) || nextLvl)
+    : nextLvl;
+  const ctaLabel = latestStageResume
+    ? `继续第 ${ctaLvl.globalNo} 关（${Object.keys(latestStageResume.answers || {}).length}/${ctaLvl.questionIds.length}）→`
+    : (clearedLevels === 0 ? '开始第 1 关 →' : `继续第 ${ctaLvl.globalNo} 关 →`);
+
   document.getElementById('mapView').innerHTML = `
     <div class="map-hero" style="flex-direction:column;align-items:stretch;gap:14px;">
       ${renderMascotBar({ mood: clearedLevels > 0 ? 'combo' : 'idle', text: heroSpeech, extraClass: 'is-hero' })}
+      ${resumeStripHtml}
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
         <div class="hero-stats">
         <div class="hero-stat">
@@ -2164,8 +2444,8 @@ function renderMap() {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="duo-btn secondary" onclick="setMode('practice')">传统答题模式</button>
-        <button class="duo-btn" onclick="startLevel('${nextLvl.id}')">
-          ${clearedLevels === 0 ? '开始第 1 关 →' : `继续第 ${nextLvl.globalNo} 关 →`}
+        <button class="duo-btn" onclick="startLevel('${ctaLvl.id}')">
+          ${ctaLabel}
         </button>
       </div>
       </div>
@@ -2177,25 +2457,61 @@ function renderMap() {
 /* ================= STAGE GAMEPLAY ================= */
 const PRAISE_LIST = ['太棒了！', '回答正确！', '势如破竹！', '精准拿捏！', '稳稳拿下！'];
 
-function startLevel(levelId) {
+function startLevel(levelId, forceFresh = false) {
   const lvl = CURRICULUM.allLevels.find(l => l.id === levelId);
   if (!lvl) return;
   const qLookup = new Map(QUIZ_DATA.map(q => [q.id, q]));
   const qs = lvl.questionIds.map(id => qLookup.get(id)).filter(Boolean);
-  activeStage = {
-    level: lvl,
-    questions: qs,
-    idx: 0,
-    answers: {}, // q.id -> { choice, correct }
-    stagedMulti: new Set(),
-    stagedFill: {},
-    revealed: {},
-    combo: 0,
-    maxCombo: 0,
-    finished: false,
-    xpGained: 0,
-    startedAt: Date.now()
-  };
+  state.resume = ensureResume(state.resume);
+
+  if (forceFresh) {
+    clearStageCheckpoint(levelId, true);
+    saveState();
+  }
+
+  const saved = !forceFresh ? state.resume.stages[levelId] : null;
+  if (saved && (Object.keys(saved.answers || {}).length > 0 || saved.idx > 0)) {
+    const restoredAnswers = {};
+    const validIds = new Set(qs.map(q => q.id));
+    for (const [k, v] of Object.entries(saved.answers || {})) {
+      if (validIds.has(Number(k))) restoredAnswers[k] = v;
+    }
+    let startIdx = Math.min(Math.max(0, Number(saved.idx || 0)), Math.max(0, qs.length - 1));
+    // If the question at saved idx was already answered, land directly on the next unanswered question
+    if (qs[startIdx] && restoredAnswers[qs[startIdx].id]) {
+      const nextUn = qs.findIndex(q => !restoredAnswers[q.id]);
+      if (nextUn >= 0) startIdx = nextUn;
+    }
+    activeStage = {
+      level: lvl,
+      questions: qs,
+      idx: startIdx,
+      answers: restoredAnswers,
+      stagedMulti: new Set(),
+      stagedFill: {},
+      revealed: {},
+      combo: Number(saved.combo || 0),
+      maxCombo: Number(saved.maxCombo || 0),
+      finished: false,
+      xpGained: Number(saved.xpGained || 0),
+      startedAt: saved.startedAt || Date.now()
+    };
+  } else {
+    activeStage = {
+      level: lvl,
+      questions: qs,
+      idx: 0,
+      answers: {}, // q.id -> { choice, correct }
+      stagedMulti: new Set(),
+      stagedFill: {},
+      revealed: {},
+      combo: 0,
+      maxCombo: 0,
+      finished: false,
+      xpGained: 0,
+      startedAt: Date.now()
+    };
+  }
   setMode('stage');
 }
 
@@ -2223,7 +2539,7 @@ function submitStageChoice(val) {
     activeStage.combo = 0;
     playSfx('wrong');
   }
-  saveState();
+  saveStageCheckpoint();
   updateHeaderCounts();
   renderStage();
 }
@@ -2272,6 +2588,7 @@ function nextStageStep() {
   if (activeStage.idx < activeStage.questions.length - 1) {
     activeStage.idx += 1;
     activeStage.stagedMulti = new Set();
+    saveStageCheckpoint();
     renderStage();
   } else {
     finishStage();
@@ -2280,6 +2597,7 @@ function nextStageStep() {
 
 function finishStage() {
   activeStage.finished = true;
+  clearStageCheckpoint(activeStage.level.id, true);
   const total = activeStage.questions.length;
   const correctCount = activeStage.questions.filter(q => activeStage.answers[q.id]?.correct).length;
   const rate = total ? Math.round((correctCount / total) * 100) : 0;
@@ -2328,6 +2646,7 @@ function onFillInput(qid, blankIdx, val, isStage) {
     const arr = Array.isArray(examAnswers[qid]) ? [...examAnswers[qid]] : [];
     arr[blankIdx] = val;
     examAnswers[qid] = arr;
+    saveExamCheckpoint();
     return;
   }
   if (!fillStaged[qid]) fillStaged[qid] = [];
@@ -2584,7 +2903,8 @@ function renderStage() {
 
   container.innerHTML = `
     <div class="stage-topbar">
-      <button class="btn" onclick="setMode('map')">✕ 退出</button>
+      <button class="btn" onclick="exitStage()" title="自动保存当前进度，下次回来接着答">✕ 暂存退出</button>
+      ${(answeredCount > 0 || idx > 0) ? `<button class="btn" style="padding:5px 9px;font-size:12px;" onclick="restartCurrentStage()" title="放弃本关进度从第1题重来">↺ 重开</button>` : ''}
       <div class="stage-progress-track">
         <div class="stage-progress-fill" style="width:${pct}%"></div>
       </div>
@@ -2691,6 +3011,9 @@ function restartPractice() {
   essayRevealed = {};
   practiceStartedAt = Date.now();
   currentIdx = 0;
+  state.resume = ensureResume(state.resume);
+  delete state.resume.positions.practice;
+  state.resume.updatedAt = Date.now();
   saveState();
   refreshList();
 }
@@ -2720,6 +3043,8 @@ function restartWrongSession() {
   wrongStartedAt = Date.now();
   multiStaged = {};
   currentIdx = 0;
+  clearWrongCheckpoint();
+  saveState();
   refreshList();
 }
 
@@ -2735,6 +3060,7 @@ function pruneMasteredWrongs() {
     }
   }
   wrongStartedAt = Date.now();
+  clearWrongCheckpoint();
   if (removed > 0) saveState();
   currentIdx = 0;
   refreshList();
@@ -2745,6 +3071,8 @@ function restartExam() {
   examAnswers = {};
   examSubmitted = false;
   examStartedAt = Date.now();
+  clearExamCheckpoint();
+  saveState();
   document.getElementById('submitExamBtn').style.display = 'inline-flex';
   document.getElementById('examBannerText').textContent = '随机测验 · 全部作答后点击「交卷判分」查看得分与错题';
   currentIdx = 0;
@@ -2781,6 +3109,7 @@ function submitExam() {
     rate: pct,
     durationSec: dur
   });
+  clearExamCheckpoint();
   saveState();
   document.getElementById('examBannerText').textContent =
     `测验完成！共 ${currentList.length} 题，已答 ${answered} 题，答对 ${right} 题，得分率 ${pct}%（错题已自动收入错题本，成绩已记入做题记录）`;
@@ -2869,7 +3198,14 @@ function renderSheet() {
   }).join('');
 }
 
-function jumpTo(i) { currentIdx = i; renderStats(); renderSheet(); renderQuestion(); }
+function jumpTo(i) {
+  currentIdx = i;
+  const q = currentList[currentIdx];
+  if (mode === 'exam') saveExamCheckpoint();
+  else if (mode === 'wrong') saveWrongCheckpoint();
+  else if (q) savePositionCheckpoint(mode, q.id);
+  renderStats(); renderSheet(); renderQuestion();
+}
 function toggleFav(id) {
   if (state.favs.has(id)) state.favs.delete(id); else state.favs.add(id);
   saveState(); refreshList(id);
@@ -2885,6 +3221,7 @@ function selectSingleOrJudge(val) {
   if (mode === 'exam') {
     if (examSubmitted) return;
     examAnswers[q.id] = val;
+    saveExamCheckpoint();
     renderStats(); renderSheet(); renderQuestion();
     return;
   }
@@ -2893,11 +3230,13 @@ function selectSingleOrJudge(val) {
   if (mode === 'wrong') {
     if (wrongAnswers[q.id]) return;
     wrongAnswers[q.id] = { choice: val, correct: ok };
+    saveWrongCheckpoint();
     renderStats(); renderSheet(); renderQuestion();
     return;
   }
   state.answers[q.id] = { choice: val, correct: ok };
   if (!ok) state.wrongs.add(q.id);
+  savePositionCheckpoint(mode, q.id);
   saveState();
   updateHeaderCounts();
   renderStats(); renderSheet(); renderQuestion();
@@ -2911,6 +3250,7 @@ function toggleMultiOption(key) {
     const cur = new Set(examAnswers[q.id] || []);
     if (cur.has(key)) cur.delete(key); else cur.add(key);
     examAnswers[q.id] = Array.from(cur).sort();
+    saveExamCheckpoint();
     renderStats(); renderSheet(); renderQuestion();
     return;
   }
@@ -2933,11 +3273,13 @@ function submitMulti() {
   if (mode === 'wrong') {
     wrongAnswers[q.id] = { choice, correct: ok };
     delete multiStaged[q.id];
+    saveWrongCheckpoint();
     renderStats(); renderSheet(); renderQuestion();
     return;
   }
   state.answers[q.id] = { choice, correct: ok };
   if (!ok) state.wrongs.add(q.id);
+  savePositionCheckpoint(mode, q.id);
   saveState();
   updateHeaderCounts();
   renderStats(); renderSheet(); renderQuestion();
@@ -2954,12 +3296,14 @@ function submitClassicFill(qid) {
   if (mode === 'wrong') {
     wrongAnswers[q.id] = { choice: vals, correct: ok };
     delete fillStaged[q.id];
+    saveWrongCheckpoint();
     renderStats(); renderSheet(); renderQuestion();
     return;
   }
   state.answers[q.id] = { choice: vals, correct: ok };
   if (!ok) state.wrongs.add(q.id);
   delete fillStaged[q.id];
+  savePositionCheckpoint(mode, q.id);
   saveState();
   updateHeaderCounts();
   renderStats(); renderSheet(); renderQuestion();
@@ -2977,6 +3321,7 @@ function evalClassicEssay(qid, mastered) {
   if (mode === 'exam') {
     if (examSubmitted) return;
     examAnswers[q.id] = mastered ? '已掌握' : '待巩固';
+    saveExamCheckpoint();
     renderStats(); renderSheet(); renderQuestion();
     return;
   }
@@ -2985,12 +3330,14 @@ function evalClassicEssay(qid, mastered) {
   playSfx(ok ? 'correct' : 'wrong');
   if (mode === 'wrong') {
     wrongAnswers[q.id] = { choice, correct: ok };
+    saveWrongCheckpoint();
     renderStats(); renderSheet(); renderQuestion();
     return;
   }
   state.answers[q.id] = { choice, correct: ok };
   if (ok) state.wrongs.delete(q.id);
   else state.wrongs.add(q.id);
+  savePositionCheckpoint(mode, q.id);
   saveState();
   updateHeaderCounts();
   renderStats(); renderSheet(); renderQuestion();
@@ -3013,6 +3360,12 @@ function resetProgress() {
   state.levels = {};
   state.xp = 0;
   state.bestStreak = 0;
+  state.resume = defaultResumeState();
+  activeStage = null;
+  examOrder = [];
+  examAnswers = {};
+  examSubmitted = false;
+  wrongOrder = [];
   wrongAnswers = {};
   multiStaged = {};
   fillStaged = {};
@@ -3134,7 +3487,7 @@ document.addEventListener('keydown', (e) => {
   const tag = document.activeElement ? document.activeElement.tagName : '';
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   if (mode === 'stage' && activeStage) {
-    if (e.key === 'Escape') { setMode('map'); return; }
+    if (e.key === 'Escape') { exitStage(); return; }
     if (activeStage.finished) return;
     const q = activeStage.questions[activeStage.idx];
     const rec = activeStage.answers[q.id];
@@ -3501,6 +3854,29 @@ for (const [idStr, rec] of Object.entries(state.answers)) {
   }
 }
 if (resynced) saveState();
+window.onQuizSyncReload = function () {
+  state = loadState();
+  updateHeaderCounts();
+  if (mode === 'map') {
+    renderMap();
+  } else if (mode === 'stage' && activeStage && !activeStage.finished) {
+    const saved = state.resume && state.resume.stages && state.resume.stages[activeStage.level.id];
+    if (saved && Object.keys(saved.answers || {}).length > Object.keys(activeStage.answers || {}).length) {
+      startLevel(activeStage.level.id);
+    } else {
+      renderStage();
+    }
+  } else if (['practice', 'exam', 'recite', 'wrong', 'fav'].includes(mode)) {
+    refreshList(currentList[currentIdx]?.id ?? null);
+  }
+};
+
+window.addEventListener('pagehide', () => {
+  if (mode === 'stage' && activeStage && !activeStage.finished) saveStageCheckpoint();
+  else if (mode === 'exam' && examOrder.length > 0 && !examSubmitted) saveExamCheckpoint();
+  else if (mode === 'wrong' && Object.keys(wrongAnswers).length > 0) saveWrongCheckpoint();
+});
+
 setMode('map');
 window.addEventListener('DOMContentLoaded', () => {
   if (state.seenVersion !== APP_VERSION) {

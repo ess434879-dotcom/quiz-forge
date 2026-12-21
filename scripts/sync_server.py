@@ -217,6 +217,88 @@ def _merge_history(srv_hist, cli_hist, limit=120):
     return out[:limit]
 
 
+def _merge_resume(srv_r, cli_r):
+    srv_r = srv_r if isinstance(srv_r, dict) else {}
+    cli_r = cli_r if isinstance(cli_r, dict) else {}
+    if not srv_r:
+        return dict(cli_r)
+    if not cli_r:
+        return dict(srv_r)
+
+    s_u = int(srv_r.get("updatedAt") or 0)
+    c_u = int(cli_r.get("updatedAt") or 0)
+
+    # 1. Merge stageClearedAt tombstones
+    cleared = {}
+    for src in (srv_r.get("stageClearedAt"), cli_r.get("stageClearedAt")):
+        if isinstance(src, dict):
+            for lid, ts in src.items():
+                try:
+                    t = int(ts or 0)
+                    if t > cleared.get(str(lid), 0):
+                        cleared[str(lid)] = t
+                except (TypeError, ValueError):
+                    pass
+
+    # 2. Merge per-level stage checkpoints
+    s_stages = srv_r.get("stages") if isinstance(srv_r.get("stages"), dict) else {}
+    c_stages = cli_r.get("stages") if isinstance(cli_r.get("stages"), dict) else {}
+    stages = {}
+    for lid in set(s_stages.keys()) | set(c_stages.keys()):
+        a = s_stages.get(lid) if isinstance(s_stages.get(lid), dict) else None
+        b = c_stages.get(lid) if isinstance(c_stages.get(lid), dict) else None
+        chosen = None
+        if a and not b:
+            chosen = a
+        elif b and not a:
+            chosen = b
+        elif a and b:
+            ta, tb = int(a.get("updatedAt") or 0), int(b.get("updatedAt") or 0)
+            if tb > ta:
+                chosen = b
+            elif ta > tb:
+                chosen = a
+            else:
+                chosen = b if len(b.get("answers") or {}) >= len(a.get("answers") or {}) else a
+        if chosen:
+            ct = int(chosen.get("updatedAt") or 0)
+            if cleared.get(str(lid), 0) > ct:
+                continue
+            stages[str(lid)] = chosen
+
+    latest_stage = ""
+    if stages:
+        latest_stage = max(stages.keys(), key=lambda k: int(stages[k].get("updatedAt") or 0))
+
+    # 3. Merge exam & wrong checkpoints (LWW; respect newer null clear)
+    def pick_session(key):
+        a = srv_r.get(key) if isinstance(srv_r.get(key), dict) else None
+        b = cli_r.get(key) if isinstance(cli_r.get(key), dict) else None
+        if a and b:
+            return b if int(b.get("updatedAt") or 0) >= int(a.get("updatedAt") or 0) else a
+        if a and not b:
+            return None if c_u > int(a.get("updatedAt") or 0) else a
+        if b and not a:
+            return None if s_u > int(b.get("updatedAt") or 0) else b
+        return None
+
+    # 4. Merge positions (prefer newer overall resume timestamp on conflict)
+    s_pos = srv_r.get("positions") if isinstance(srv_r.get("positions"), dict) else {}
+    c_pos = cli_r.get("positions") if isinstance(cli_r.get("positions"), dict) else {}
+    positions = dict(s_pos) if c_u >= s_u else dict(c_pos)
+    positions.update(c_pos if c_u >= s_u else s_pos)
+
+    return {
+        "stages": stages,
+        "stageClearedAt": cleared,
+        "lastStageLevelId": latest_stage,
+        "exam": pick_session("exam"),
+        "wrong": pick_session("wrong"),
+        "positions": positions,
+        "updatedAt": max(s_u, c_u),
+    }
+
+
 def merge_course_state(srv_state, cli_state, srv_meta, cli_meta):
     srv_state = srv_state if isinstance(srv_state, dict) else {}
     cli_state = cli_state if isinstance(cli_state, dict) else {}
@@ -231,7 +313,7 @@ def merge_course_state(srv_state, cli_state, srv_meta, cli_meta):
     merged = dict(srv_state)
     # Preserve any extra/custom keys (e.g. `recall` in psychology) via shallow merge
     for k, v in cli_state.items():
-        if k in ("answers", "wrongs", "favs", "levels", "history", "xp", "bestStreak"):
+        if k in ("answers", "wrongs", "favs", "levels", "history", "xp", "bestStreak", "resume"):
             continue
         if isinstance(v, dict) and isinstance(merged.get(k), dict):
             combined = dict(merged[k])
@@ -265,6 +347,8 @@ def merge_course_state(srv_state, cli_state, srv_meta, cli_meta):
     merged["history"] = _merge_history(srv_state.get("history"), cli_state.get("history"))
     merged["xp"] = max(int(srv_state.get("xp") or 0), int(cli_state.get("xp") or 0))
     merged["bestStreak"] = max(int(srv_state.get("bestStreak") or 0), int(cli_state.get("bestStreak") or 0))
+    if "resume" in srv_state or "resume" in cli_state:
+        merged["resume"] = _merge_resume(srv_state.get("resume"), cli_state.get("resume"))
 
     out_meta = {}
     if ans_ts:

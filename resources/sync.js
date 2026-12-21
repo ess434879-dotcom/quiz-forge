@@ -200,6 +200,10 @@
       if (!force && (tag === 'INPUT' || tag === 'TEXTAREA')) {
         return;
       }
+      if (typeof window.onQuizSyncReload === 'function') {
+        window.onQuizSyncReload();
+        return;
+      }
       if (typeof window.loadState === 'function' && typeof window.render === 'function') {
         window.loadState();
         window.render();

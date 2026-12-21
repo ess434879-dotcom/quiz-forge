@@ -185,5 +185,6 @@ Set `"syncApi": "/api/sync"` in `hub.json` / `config.json` (or pass `--sync-api 
 - `wrongs` & `favs`: LWW-Element-Set so removing mastered questions or unfavoriting propagates cleanly across devices.
 - `history`: deduplicated union sorted by `timestamp` descending (up to 120 records).
 - `xp` & `bestStreak`: `max(cloud, local)`.
+- `resume`: per-level paused stage checkpoints merged by `updatedAt` (auto-cleared when another device finishes/discards the level via `stageClearedAt`), plus LWW merge for unfinished `exam` / `wrong` sessions and classic mode `positions`.
 - Extra course-specific objects (e.g. subjective self-test `recall`): preserved via shallow key merge.
 - Per-device `theme` and `sound` preferences remain independent on each device during normal merges.
