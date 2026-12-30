@@ -399,8 +399,42 @@
     return u.toString();
   }
 
+  function openManualSyncCopy(text, title) {
+    var bd = document.getElementById('qzSyncManualCopy');
+    if (!bd) {
+      bd = document.createElement('div');
+      bd.id = 'qzSyncManualCopy';
+      bd.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10050;';
+      bd.innerHTML = '<div style="background:var(--card,#fff);color:var(--ink,#0f172a);border-radius:16px;max-width:460px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:10px;font-family:inherit;">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong id="qzSyncMcTitle" style="font-size:15px;"></strong><button type="button" id="qzSyncMcClose" style="border:1px solid var(--line,#cbd5e1);background:transparent;color:inherit;border-radius:8px;padding:4px 10px;cursor:pointer;">关闭</button></div>'
+        + '<div style="font-size:12px;color:var(--muted,#64748b);">当前环境限制自动复制，请长按或按 Ctrl+C 手动复制：</div>'
+        + '<textarea id="qzSyncMcTa" readonly style="width:100%;min-height:84px;padding:10px;border-radius:10px;border:1px solid var(--line,#cbd5e1);background:var(--surface,#f8fafc);color:inherit;font:13px/1.5 ui-monospace,Consolas,monospace;box-sizing:border-box;word-break:break-all;-webkit-user-select:text;user-select:text;"></textarea>'
+        + '<div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" id="qzSyncMcSel" style="border:1px solid var(--line,#cbd5e1);background:transparent;color:inherit;border-radius:8px;padding:6px 12px;cursor:pointer;">全选</button><button type="button" id="qzSyncMcOk" style="border:none;background:#2563eb;color:#fff;border-radius:8px;padding:6px 14px;cursor:pointer;">完成</button></div>'
+        + '</div>';
+      var hide = function () { bd.style.display = 'none'; };
+      bd.addEventListener('click', function (e) { if (e.target === bd) hide(); });
+      bd.querySelector('#qzSyncMcClose').addEventListener('click', hide);
+      bd.querySelector('#qzSyncMcOk').addEventListener('click', hide);
+      bd.querySelector('#qzSyncMcSel').addEventListener('click', function () {
+        var ta = bd.querySelector('#qzSyncMcTa');
+        ta.focus(); ta.select();
+        try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+      });
+      document.body.appendChild(bd);
+    }
+    bd.querySelector('#qzSyncMcTitle').textContent = title || '手动复制';
+    var ta = bd.querySelector('#qzSyncMcTa');
+    ta.value = text;
+    bd.style.display = 'flex';
+    setTimeout(function () {
+      try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
+      ta.select();
+      try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+    }, 0);
+  }
+
   function copyText(text, okMsg) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    if (navigator.clipboard && window.isSecureContext && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () { showToast(okMsg); }).catch(function () { fallbackCopy(text, okMsg); });
     } else {
       fallbackCopy(text, okMsg);
@@ -410,11 +444,21 @@
   function fallbackCopy(text, okMsg) {
     var ta = document.createElement('textarea');
     ta.value = text;
-    ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;font-size:16px;';
     document.body.appendChild(ta);
+    try { ta.focus({ preventScroll: true }); } catch (e) { try { ta.focus(); } catch (_) {} }
     ta.select();
-    try { document.execCommand('copy'); showToast(okMsg); } catch (e) { showToast('复制失败，请手动长按复制', true); }
+    try { ta.setSelectionRange(0, text.length); } catch (e) {}
+    var ok = false;
+    try { ok = !!document.execCommand('copy'); } catch (e) { ok = false; }
     document.body.removeChild(ta);
+    if (ok) {
+      showToast(okMsg);
+    } else {
+      showToast('自动复制受限，已打开手动复制框', true);
+      openManualSyncCopy(text, okMsg ? '手动复制内容' : '手动复制');
+    }
   }
 
   function injectStyles() {

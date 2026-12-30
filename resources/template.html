@@ -3787,6 +3787,93 @@ function formatUserChoice(q, c) {
   return String(c ?? '');
 }
 
+function openManualCopyModal(text, title) {
+  let backdrop = document.getElementById('manualCopyModal');
+  if (!backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.id = 'manualCopyModal';
+    backdrop.className = 'modal-backdrop';
+    backdrop.style.zIndex = '1100';
+    backdrop.innerHTML = `
+      <div class="modal-box" style="max-width:560px;width:92%;display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <h3 id="manualCopyTitle" style="margin:0;font-size:17px;"></h3>
+          <button class="btn" type="button" id="manualCopyCloseX" style="padding:6px 12px;">关闭</button>
+        </div>
+        <div style="font-size:13px;color:var(--muted,#64748b);line-height:1.5;">
+          当前环境限制自动复制（如 HTTP 非加密地址或内置浏览器），请点击「全选」或长按文本框手动复制：
+        </div>
+        <textarea id="manualCopyText" readonly style="width:100%;min-height:220px;max-height:55vh;padding:12px;border-radius:12px;border:1px solid var(--line,#cbd5e1);background:var(--surface,var(--card,#fff));color:var(--ink,#0f172a);font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical;box-sizing:border-box;-webkit-user-select:text;user-select:text;"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button class="btn" type="button" id="manualCopySelectBtn">全选文本</button>
+          <button class="btn btn-primary" type="button" id="manualCopyDoneBtn">我已复制 / 关闭</button>
+        </div>
+      </div>`;
+    const close = () => { backdrop.classList.remove('open'); backdrop.style.display = 'none'; };
+    backdrop.addEventListener('click', e => { if (e.target === backdrop) close(); });
+    backdrop.querySelector('#manualCopyCloseX').addEventListener('click', close);
+    backdrop.querySelector('#manualCopyDoneBtn').addEventListener('click', close);
+    backdrop.querySelector('#manualCopySelectBtn').addEventListener('click', () => {
+      const ta = backdrop.querySelector('#manualCopyText');
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+      let ok = false;
+      try { ok = !!document.execCommand('copy'); } catch (e) { ok = false; }
+      const b = backdrop.querySelector('#manualCopySelectBtn');
+      b.textContent = ok ? '已复制到剪贴板！' : '已全选，请按 Ctrl+C 或长按复制';
+      setTimeout(() => { b.textContent = '全选文本'; }, 2200);
+    });
+    document.body.appendChild(backdrop);
+  }
+  backdrop.querySelector('#manualCopyTitle').textContent = title || '手动复制本轮总结';
+  const ta = backdrop.querySelector('#manualCopyText');
+  ta.value = text;
+  backdrop.style.display = 'flex';
+  backdrop.classList.add('open');
+  requestAnimationFrame(() => {
+    try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
+    ta.select();
+    try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+  });
+}
+
+function legacyExecCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;font-size:16px;';
+  document.body.appendChild(ta);
+  let ok = false;
+  try {
+    ta.focus({ preventScroll: true });
+  } catch (e) {
+    try { ta.focus(); } catch (_) {}
+  }
+  ta.select();
+  try { ta.setSelectionRange(0, text.length); } catch (e) {}
+  try {
+    ok = !!document.execCommand('copy');
+  } catch (e) {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function copyTextWithFallback(text, onOk, modalTitle) {
+  const finish = () => { if (typeof onOk === 'function') onOk(); };
+  const tryLegacy = () => {
+    if (legacyExecCopy(text)) finish();
+    else openManualCopyModal(text, modalTitle);
+  };
+  if (navigator.clipboard && window.isSecureContext && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(finish).catch(tryLegacy);
+  } else {
+    tryLegacy();
+  }
+}
+
 function copySummaryReport() {
   const s = buildSummaryData();
   const rate = s.answered ? Math.round((s.correct / s.answered) * 100) : 0;
@@ -3808,11 +3895,13 @@ function copySummaryReport() {
       txt += `${i + 1}. [${typeLabel(q.type, q)}|${q.chapter}] ${q.stem}（我的作答：${formatUserChoice(q, choice)}｜正解：${formatAnswerText(q)}）\n`;
     });
   }
-  navigator.clipboard.writeText(txt).then(() => {
+  copyTextWithFallback(txt, () => {
     const btn = document.getElementById('copySummaryBtn');
-    btn.textContent = '已复制！可直接粘贴给AI复盘';
-    setTimeout(() => { btn.textContent = '复制总结发给 AI 复盘'; }, 2200);
-  });
+    if (btn) {
+      btn.textContent = '已复制！可直接粘贴给AI复盘';
+      setTimeout(() => { btn.textContent = '复制总结发给 AI 复盘'; }, 2200);
+    }
+  }, '手动复制本轮总结');
 }
 
 function initTypeFilters() {
