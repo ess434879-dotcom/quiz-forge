@@ -8,6 +8,14 @@
 
 ## 效果预览
 
+<p align="center">
+  <a href="./docs/demo/launch-video.mp4">
+    <img src="./docs/demo/launch-video-poster.jpg" alt="quiz-forge 21 秒发布视频（点击播放）" width="88%" />
+  </a>
+  <br />
+  <sub><strong>▶ <a href="./docs/demo/launch-video.mp4">点击查看 21 秒发布视频（1080p · 含配乐与音效）</a></strong> · Music: Sascha Ende, <a href="https://ende.app/en">ende.app</a> (CC BY 4.0) · SFX: <a href="https://kenney.nl/">Kenney</a> (CC0)</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" align="center">
@@ -160,3 +168,5 @@ dist-hub/
 ## License
 
 [MIT](./LICENSE)
+
+<sub>Note: The demo video soundtrack in `docs/demo/launch-video.mp4` ("Happy Beats / Business Moves Vol. 1" by Sascha Ende, [ende.app](https://ende.app/en)) is licensed under [CC BY 4.0](https://ende.app/en/standard-license) and is not covered by the MIT license.</sub>
